@@ -1,0 +1,52 @@
+{
+  "app": {
+    "name": "אפליקציה",
+    "loading": "טוען…"
+  },
+  "auth": {
+    "signIn": "התחברות",
+    "signInWithGoogle": "המשך עם Google",
+    "signOut": "התנתקות",
+    "signInPrompt": "התחברו כדי לראות את הפתקים שלכם.",
+    "notConfigured": "Firebase אינו מוגדר. הוסיפו את משתני VITE_FIREBASE_* לקובץ client/.env.",
+    "failed": "ההתחברות נכשלה. נסו שוב."
+  },
+  "nav": {
+    "notes": "פתקים",
+    "archived": "בארכיון"
+  },
+  "notes": {
+    "title": "פתקים",
+    "new": "פתק חדש",
+    "empty": "אין עדיין פתקים",
+    "emptyDescription": "צרו את הפתק הראשון שלכם כדי להתחיל.",
+    "emptyArchived": "אין פתקים בארכיון",
+    "emptyArchivedDescription": "פתקים שיועברו לארכיון יופיעו כאן.",
+    "titleLabel": "כותרת",
+    "titlePlaceholder": "כותרת הפתק",
+    "bodyLabel": "תוכן",
+    "bodyPlaceholder": "כתבו משהו…",
+    "tagsLabel": "תגיות",
+    "tagsPlaceholder": "תגיות, מופרדות, בפסיקים",
+    "save": "שמירה",
+    "cancel": "ביטול",
+    "edit": "עריכה",
+    "delete": "מחיקה",
+    "archive": "העברה לארכיון",
+    "unarchive": "הוצאה מהארכיון",
+    "created": "הפתק נוצר",
+    "updated": "הפתק עודכן",
+    "deleted": "הפתק נמחק",
+    "deleteConfirmTitle": "למחוק את הפתק?",
+    "deleteConfirmBody": "לא ניתן לבטל את הפעולה.",
+    "loadFailed": "לא ניתן לטעון את הפתקים",
+    "saveFailed": "לא ניתן לשמור את הפתק",
+    "notFound": "הפתק לא נמצא"
+  },
+  "common": {
+    "retry": "נסו שוב",
+    "back": "חזרה",
+    "language": "שפה",
+    "error": "משהו השתבש"
+  }
+}

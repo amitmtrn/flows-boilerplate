@@ -1,0 +1,16 @@
+node_modules
+dist
+.env
+.env.local
+logs
+*.log
+coverage
+temp
+.DS_Store
+
+# Built client assets land here — see scripts/build.mjs.
+# index.html is tracked: http-trigger falls back to it for every unmatched GET, and without
+# a file there the request hangs instead of answering. The client build overwrites it.
+static/*
+!static/.gitkeep
+!static/index.html

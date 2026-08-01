@@ -1,0 +1,22 @@
+{
+  "name": "flows-boilerplate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Monorepo starter: @codeinkit/flows action-pipeline server + Vite/React/Capacitor client",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "node scripts/build.mjs",
+    "start": "npm --prefix server start",
+    "mobile": "node scripts/mobile.mjs",
+    "lint": "npm --prefix client run lint",
+    "typecheck": "npm --prefix server exec -- tsc --noEmit -p tsconfig.json",
+    "seed": "node scripts/run-in-server.mjs db/seed.ts",
+    "migrate": "node scripts/run-in-server.mjs db/migrate.ts"
+  }
+}

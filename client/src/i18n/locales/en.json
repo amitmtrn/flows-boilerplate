@@ -1,0 +1,52 @@
+{
+  "app": {
+    "name": "App",
+    "loading": "Loading…"
+  },
+  "auth": {
+    "signIn": "Sign in",
+    "signInWithGoogle": "Continue with Google",
+    "signOut": "Sign out",
+    "signInPrompt": "Sign in to view your notes.",
+    "notConfigured": "Firebase is not configured. Add the VITE_FIREBASE_* variables to client/.env.",
+    "failed": "Sign-in failed. Please try again."
+  },
+  "nav": {
+    "notes": "Notes",
+    "archived": "Archived"
+  },
+  "notes": {
+    "title": "Notes",
+    "new": "New note",
+    "empty": "No notes yet",
+    "emptyDescription": "Create your first note to get started.",
+    "emptyArchived": "Nothing archived",
+    "emptyArchivedDescription": "Archived notes will show up here.",
+    "titleLabel": "Title",
+    "titlePlaceholder": "Note title",
+    "bodyLabel": "Body",
+    "bodyPlaceholder": "Write something…",
+    "tagsLabel": "Tags",
+    "tagsPlaceholder": "comma, separated, tags",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "delete": "Delete",
+    "archive": "Archive",
+    "unarchive": "Unarchive",
+    "created": "Note created",
+    "updated": "Note updated",
+    "deleted": "Note deleted",
+    "deleteConfirmTitle": "Delete this note?",
+    "deleteConfirmBody": "This cannot be undone.",
+    "loadFailed": "Could not load notes",
+    "saveFailed": "Could not save the note",
+    "notFound": "Note not found"
+  },
+  "common": {
+    "retry": "Retry",
+    "back": "Back",
+    "language": "Language",
+    "error": "Something went wrong"
+  }
+}
