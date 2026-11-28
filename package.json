@@ -17,6 +17,7 @@
     "lint": "npm --prefix client run lint",
     "typecheck": "npm --prefix server exec -- tsc --noEmit -p tsconfig.json",
     "seed": "node scripts/run-in-server.mjs db/seed.ts",
-    "migrate": "node scripts/run-in-server.mjs db/migrate.ts"
+    "migrate": "node scripts/run-in-server.mjs db/migrate.ts",
+    "test": "npm --prefix server test"
   }
 }

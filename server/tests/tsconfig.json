@@ -1,0 +1,17 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "jest"],
+    "noEmit": true,
+    "rootDir": "../",
+    "isolatedModules": true,
+    "baseUrl": "..",
+    "paths": {
+      "@actions/*": ["src/actions/*"],
+      "@infra/*": ["src/infra/*"],
+      "@lib/*": ["src/lib/*"],
+      "@type/*": ["src/types/*"]
+    }
+  },
+  "include": ["./**/*.ts", "../src/**/*.ts", "../index.ts"]
+}

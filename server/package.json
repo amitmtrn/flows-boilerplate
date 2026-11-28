@@ -11,7 +11,9 @@
     "dev": "NODE_NO_WARNINGS=1 ts-node -r tsconfig-paths/register -r dotenv/config index.ts",
     "build": "rm -rf dist && tsc -p tsconfig.clean.json && tsc-alias -p tsconfig.clean.json && cp -r static dist/static",
     "start": "NODE_NO_WARNINGS=1 node -r dotenv/config dist/index.js",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "jest",
+    "test:watch": "jest --watch"
   },
   "dependencies": {
     "@codeinkit/flows": "4.0.0-alpha.0",
@@ -23,7 +25,10 @@
     "winston": "^3.19.0"
   },
   "devDependencies": {
+    "@types/jest": "^30.0.0",
     "@types/node": "^24.12.2",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "tsc-alias": "^1.8.17",
     "tsconfig-paths": "^4.2.0",
