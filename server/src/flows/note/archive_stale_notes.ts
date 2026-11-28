@@ -14,8 +14,7 @@
  * ║                                                                          ║
  * ╚══════════════════════════════════════════════════════════════════════════╝
  */
-import { logger } from '@actions/lib/logger';
-import type { Models } from '@type/common';
+import type { Unsafe } from '@infra/unsafe';
 
 export default [
     resolveStaleCutoff,
@@ -24,21 +23,21 @@ export default [
 
 const DEFAULT_STALE_DAYS = 90;
 
-async function resolveStaleCutoff(data: { staleDays?: number }) {
+async function resolveStaleCutoff(data: { staleDays?: number }, unsafe: Pick<Unsafe, 'clock'>) {
     const staleDays = data.staleDays ?? DEFAULT_STALE_DAYS;
-    const cutoff = new Date(Date.now() - staleDays * 24 * 60 * 60 * 1000).toISOString();
+    const cutoff = new Date(unsafe.clock.now() - staleDays * 24 * 60 * 60 * 1000).toISOString();
 
     return { ...data, cutoff };
 }
 
-async function archiveStaleNotes(data: { cutoff: string }, unsafe: { models: Models }) {
+async function archiveStaleNotes(data: { cutoff: string }, unsafe: Pick<Unsafe, 'models' | 'log'>) {
     const result = await unsafe.models.Note.updateMany(
         { archived: false, updatedAt: { $lt: new Date(data.cutoff) } },
         { $set: { archived: true } },
     );
 
     if (result.modifiedCount > 0) {
-        logger.info('archived stale notes', { count: result.modifiedCount, cutoff: data.cutoff });
+        unsafe.log.info('archived stale notes', { count: result.modifiedCount, cutoff: data.cutoff });
     }
 
     return { ...data, archivedCount: result.modifiedCount };

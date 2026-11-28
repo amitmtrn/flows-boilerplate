@@ -9,18 +9,24 @@
  * ║    • getIP                    resolve client ip                          ║
  * ║    • handleJson               parse the request body onto data.body      ║
  * ║    • verifyAuthToken          bearer token → data.firebaseUser           ║
- * ║    • getUser                  find-or-create → unsafe.account            ║
+ * ║    • getUser                  find-or-create → unsafe.state.account      ║
  * ║    • validateAccountUpdates   whitelist the mutable fields               ║
  * ║    • applyAccountUpdates      persist and re-project                     ║
  * ║    • formatAccount            shape the response envelope                ║
  * ║                                                                          ║
+ * ║  STATE (unsafe.state):                                                   ║
+ * ║    • account      written by getUser                                     ║
+ * ║                                                                          ║
  * ╚══════════════════════════════════════════════════════════════════════════╝
  */
-import { handleJson, HttpError } from '@codeinkit/http-trigger/dist';
-import { getIP } from '@actions/ip';
-import { verifyAuthToken } from '@actions/auth';
-import { getUser } from '@actions/account';
-import type { IAccount, AccountResponse } from '@type/account';
+import { handleJson } from '@codeinkit/http-trigger/dist';
+import { HttpError } from '@lib/httpError';
+import { getIP } from '@actions/ip/getIP';
+import { verifyAuthToken } from '@actions/auth/verifyAuthToken';
+import { getUser } from '@actions/account/getUser';
+import { toAccountResponse } from '@lib/accountResponse';
+import type { Unsafe } from '@infra/unsafe';
+import type { AccountResponse } from '@type/account';
 
 export const triggers = [{ type: 'http', method: 'PATCH', path: 'account' }];
 export default [
@@ -69,19 +75,12 @@ async function validateAccountUpdates(data: { body?: Record<string, any> }) {
     return { ...data, updates };
 }
 
-async function applyAccountUpdates(data: { updates: Record<string, any> }, unsafe: { account: IAccount }) {
-    unsafe.account.set(data.updates);
-    await unsafe.account.save();
+async function applyAccountUpdates(data: { updates: Record<string, any> }, unsafe: Pick<Unsafe, 'state'>) {
+    const doc = unsafe.state.account!;
+    doc.set(data.updates);
+    await doc.save();
 
-    const account: AccountResponse = {
-        _id: unsafe.account._id.toString(),
-        email: unsafe.account.email,
-        name: unsafe.account.name,
-        photoURL: unsafe.account.photoURL,
-        role: unsafe.account.role,
-        settings: unsafe.account.settings,
-        createdAt: unsafe.account.createdAt,
-    };
+    const account: AccountResponse = toAccountResponse(doc);
 
     return { ...data, account };
 }

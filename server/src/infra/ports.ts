@@ -1,0 +1,34 @@
+/**
+ * Builds the ports object. Pure construction: NO I/O happens here (the database is read lazily
+ * through `db.readyState()`), so it is unit-testable without a database.
+ */
+import { randomUUID } from 'node:crypto';
+import mongoose from 'mongoose';
+import { logger } from './logger';
+import { clock } from './clock';
+import * as config from './config';
+import { verifyFirebaseToken, isFirebaseConfigured } from './firebase';
+import { buildModels } from './models';
+import type { Ports } from './unsafe';
+
+export function buildPorts(): Readonly<Ports> {
+    return {
+        log: {
+            debug: (message, meta) => { logger.debug(message, meta); },
+            info: (message, meta) => { logger.info(message, meta); },
+            warn: (message, meta) => { logger.warn(message, meta); },
+            error: (message, meta) => { logger.error(message, meta); },
+        },
+        clock: { ...clock },
+        ids: { uuid: () => randomUUID() },
+        config: {
+            firebaseConfigured: isFirebaseConfigured,
+            archiveSweep: config.archiveSweep,
+            corsOrigins: config.corsOrigins,
+            port: config.port,
+        },
+        firebase: { verifyIdToken: verifyFirebaseToken },
+        db: { readyState: () => mongoose.connection.readyState },
+        models: buildModels(mongoose),
+    };
+}

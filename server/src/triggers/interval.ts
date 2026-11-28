@@ -6,38 +6,37 @@
  * from a script or an endpoint without duplication.
  *
  * Two invariants every interval trigger here follows:
- *   • opt-in via an env flag, so a fresh checkout never mutates data unexpectedly;
+ *   • opt-in via an env flag (read by `ports.config`), so a fresh checkout never mutates data
+ *     unexpectedly;
  *   • a re-entrancy guard, so a slow pass never overlaps with the next tick.
  *
  * For multi-instance deployments, add a database-backed lock (an atomic findOneAndUpdate on a
  * settings document) so only one instance runs the sweep per window.
  */
-import { randomUUID } from 'node:crypto';
 import type { Flows } from '@codeinkit/flows';
-import { logger } from '@actions/lib/logger';
-import type { UnsafeContext } from '@type/common';
+import type { Ports } from '@infra/unsafe';
 
-const DEFAULT_INTERVAL_MS = 60 * 60 * 1000;
+export function startArchiveSweep(flows: Flows, ports: Readonly<Ports>) {
+    const { enabled, intervalMs } = ports.config.archiveSweep();
 
-let isSweeping = false;
-
-export function startArchiveSweep(flows: Flows, unsafe: UnsafeContext) {
-    if (process.env.RUN_ARCHIVE_SWEEP !== 'true') {
-        logger.info('archive sweep disabled (set RUN_ARCHIVE_SWEEP=true to enable)');
+    if (!enabled) {
+        ports.log.info('archive sweep disabled (set RUN_ARCHIVE_SWEEP=true to enable)');
         return;
     }
 
-    const intervalMs = Number(process.env.ARCHIVE_SWEEP_INTERVAL_MS) || DEFAULT_INTERVAL_MS;
-    logger.info('archive sweep enabled', { intervalMs });
+    ports.log.info('archive sweep enabled', { intervalMs });
+
+    let isSweeping = false;
 
     setInterval(async () => {
         if (isSweeping) return;
         isSweeping = true;
 
         try {
-            await flows.execute('note/archive_stale_notes', { requestId: randomUUID() } as any, unsafe);
+            // Scope is `{}`: ports live on the Flows instance, never in the per-execution scope.
+            await flows.execute('note/archive_stale_notes', { requestId: ports.ids.uuid() } as any, {});
         } catch (error) {
-            logger.error('archive sweep failed', { message: (error as Error).message });
+            ports.log.error('archive sweep failed', { message: (error as Error).message });
         } finally {
             isSweeping = false;
         }

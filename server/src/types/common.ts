@@ -1,4 +1,3 @@
-import type http from 'node:http';
 import type mongoose from 'mongoose';
 import type { IAccount } from './account';
 import type { INote } from './note';
@@ -19,7 +18,7 @@ export interface FlowData {
     [key: string]: any;
 }
 
-/** The registry of models built by the src/flows/models/<Name>/init.ts fragments. */
+/** The registry of models, built once at boot by `infra/models/index.ts`. */
 export interface Models {
     Account: mongoose.Model<IAccount>;
     Note: mongoose.Model<INote>;
@@ -27,22 +26,13 @@ export interface Models {
 }
 
 /**
- * `unsafe` — the shared, non-serialized context. Actions should take at most one `unsafe`
- * parameter and prefer `data` wherever possible; `unsafe` exists for things that cannot
- * survive a JSON round-trip.
+ * Per-request mutable slots (`unsafe.state`). Discouraged: used only for Mongoose documents,
+ * which cannot survive the JSON clone the framework applies to `data` between actions.
+ * Every key a flow uses must be declared in that flow's FLOW MAP `STATE:` block.
  */
-export interface UnsafeContext {
-    models: Models;
-    module: {
-        mongoose: typeof mongoose;
-        crypto: typeof import('node:crypto');
-    };
-    services: Record<string, unknown>;
-    /** Set by the `getUser` action. Absent on unauthenticated flows. */
+export interface State {
     account?: IAccount;
-    req?: http.IncomingMessage;
-    res?: http.ServerResponse;
-    [key: string]: any;
+    note?: INote;
 }
 
 /** What a terminal action returns. http-trigger reads these fields off the flow result. */

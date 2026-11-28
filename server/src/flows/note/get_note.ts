@@ -8,16 +8,20 @@
  * ║  ACTIONS:                                                                ║
  * ║    • getIP                 resolve client ip                             ║
  * ║    • verifyAuthToken       bearer token → data.firebaseUser              ║
- * ║    • getUser               find-or-create → unsafe.account               ║
+ * ║    • getUser               find-or-create → unsafe.state.account         ║
  * ║    • loadOwnedNote         ownership-scoped lookup (404 when not owned)  ║
  * ║    • formatNote            shape the response envelope                   ║
  * ║                                                                          ║
+ * ║  STATE (unsafe.state):                                                   ║
+ * ║    • account      written by getUser                                     ║
+ * ║    • note         written by loadOwnedNote                               ║
+ * ║                                                                          ║
  * ╚══════════════════════════════════════════════════════════════════════════╝
  */
-import { getIP } from '@actions/ip';
-import { verifyAuthToken } from '@actions/auth';
-import { getUser } from '@actions/account';
-import { loadOwnedNote } from '@actions/note';
+import { getIP } from '@actions/ip/getIP';
+import { verifyAuthToken } from '@actions/auth/verifyAuthToken';
+import { getUser } from '@actions/account/getUser';
+import { loadOwnedNote } from '@actions/note/loadOwnedNote';
 import type { NoteResponse } from '@type/note';
 
 export const triggers = [{ type: 'http', method: 'GET', path: 'notes/:id' }];

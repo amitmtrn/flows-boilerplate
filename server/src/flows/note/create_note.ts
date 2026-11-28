@@ -8,11 +8,14 @@
  * ║  ACTIONS:                                                                ║
  * ║    • getIP                 resolve client ip onto data.headers.ip        ║
  * ║    • handleJson            parse the request body onto data.body         ║
- * ║    • verifyAuthToken       bearer token → data.firebaseUser              ║
- * ║    • getUser               find-or-create → unsafe.account               ║
+ * ║    • verifyAuthToken       token → data.firebaseUser (retry + timeout)   ║
+ * ║    • getUser               find-or-create → unsafe.state.account         ║
  * ║    • validateNoteInput     reject bad input before touching the db       ║
  * ║    • createNote            persist the document                          ║
  * ║    • formatNote            shape the response envelope                   ║
+ * ║                                                                          ║
+ * ║  STATE (unsafe.state):                                                   ║
+ * ║    • account      written by getUser                                     ║
  * ║                                                                          ║
  * ║  THIS IS THE REFERENCE IMPLEMENTATION. Copy its shape for new flows:     ║
  * ║  doc block → imports → triggers → default [] → local actions, each one   ║
@@ -20,20 +23,32 @@
  * ║                                                                          ║
  * ╚══════════════════════════════════════════════════════════════════════════╝
  */
-import { handleJson, HttpError } from '@codeinkit/http-trigger/dist';
-import { getIP } from '@actions/ip';
-import { verifyAuthToken } from '@actions/auth';
-import { getUser } from '@actions/account';
-import { toNoteResponse } from '@actions/note';
-import type { IAccount } from '@type/account';
+import { handleJson } from '@codeinkit/http-trigger/dist';
+import { HttpError } from '@lib/httpError';
+import { getIP } from '@actions/ip/getIP';
+import { verifyAuthToken } from '@actions/auth/verifyAuthToken';
+import { getUser } from '@actions/account/getUser';
+import type { Action } from '@codeinkit/flows';
+import { withRetry, withTimeout } from '@codeinkit/flows-hoa';
+import { toNoteResponse } from '@lib/noteResponse';
+import type { Unsafe } from '@infra/unsafe';
 import type { NoteResponse } from '@type/note';
-import type { Models } from '@type/common';
 
 export const triggers = [{ type: 'http', method: 'POST', path: 'notes' }];
+// Token verification is wrapped with higher-order actions, in the flow array only (never inside
+// an action). It is safe to retry because it is idempotent: it only reads and verifies the
+// token and writes nothing. `retryOn` retries only when the timeout wrapper fired
+// (code 'ETIMEOUT'); a rejected token (HttpError 401) is final and is not retried.
+// The `as Action` cast is needed because the HOAs type `unsafe` as `unknown`.
 export default [
     getIP,
     handleJson,
-    verifyAuthToken,
+    withRetry(withTimeout(verifyAuthToken as Action, { ms: 3000 }), {
+        maxAttempts: 2,
+        idempotent: true,
+        backoffMs: 100,
+        retryOn: (e: any) => e?.code === 'ETIMEOUT',
+    }),
     getUser,
     validateNoteInput,
     createNote,
@@ -74,10 +89,10 @@ async function validateNoteInput(data: { body?: Record<string, any> }) {
 
 async function createNote(
     data: { input: { title: string; body: string; tags: string[] } },
-    unsafe: { models: Models; account: IAccount },
+    unsafe: Pick<Unsafe, 'models' | 'state'>,
 ) {
     const note = new unsafe.models.Note({
-        accountId: unsafe.account._id,
+        accountId: unsafe.state.account!._id,
         title: data.input.title,
         body: data.input.body,
         tags: data.input.tags,

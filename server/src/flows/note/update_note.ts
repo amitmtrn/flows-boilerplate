@@ -9,20 +9,27 @@
  * ║    • getIP                 resolve client ip                             ║
  * ║    • handleJson            parse the request body onto data.body         ║
  * ║    • verifyAuthToken       bearer token → data.firebaseUser              ║
- * ║    • getUser               find-or-create → unsafe.account               ║
+ * ║    • getUser               find-or-create → unsafe.state.account         ║
  * ║    • loadOwnedNote         ownership-scoped lookup (404 when not owned)  ║
  * ║    • validateNoteUpdates   whitelist the mutable fields                  ║
  * ║    • applyNoteUpdates      persist and re-project                        ║
  * ║    • formatNote            shape the response envelope                   ║
  * ║                                                                          ║
+ * ║  STATE (unsafe.state):                                                   ║
+ * ║    • account      written by getUser                                     ║
+ * ║    • note         written by loadOwnedNote                               ║
+ * ║                                                                          ║
  * ╚══════════════════════════════════════════════════════════════════════════╝
  */
-import { handleJson, HttpError } from '@codeinkit/http-trigger/dist';
-import { getIP } from '@actions/ip';
-import { verifyAuthToken } from '@actions/auth';
-import { getUser } from '@actions/account';
-import { loadOwnedNote, toNoteResponse } from '@actions/note';
-import type { INote, NoteResponse } from '@type/note';
+import { handleJson } from '@codeinkit/http-trigger/dist';
+import { HttpError } from '@lib/httpError';
+import { getIP } from '@actions/ip/getIP';
+import { verifyAuthToken } from '@actions/auth/verifyAuthToken';
+import { getUser } from '@actions/account/getUser';
+import { loadOwnedNote } from '@actions/note/loadOwnedNote';
+import { toNoteResponse } from '@lib/noteResponse';
+import type { Unsafe } from '@infra/unsafe';
+import type { NoteResponse } from '@type/note';
 
 export const triggers = [{ type: 'http', method: 'PUT', path: 'notes/:id' }];
 export default [
@@ -80,11 +87,12 @@ async function validateNoteUpdates(data: { body?: Record<string, any> }) {
     return { ...data, updates };
 }
 
-async function applyNoteUpdates(data: { updates: Record<string, any> }, unsafe: { note: INote }) {
-    unsafe.note.set(data.updates);
-    await unsafe.note.save();
+async function applyNoteUpdates(data: { updates: Record<string, any> }, unsafe: Pick<Unsafe, 'state'>) {
+    const doc = unsafe.state.note!;
+    doc.set(data.updates);
+    await doc.save();
 
-    return { ...data, note: toNoteResponse(unsafe.note) };
+    return { ...data, note: toNoteResponse(doc) };
 }
 
 function formatNote(data: { note: NoteResponse }) {

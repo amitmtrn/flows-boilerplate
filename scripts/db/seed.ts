@@ -3,32 +3,17 @@
  *
  * Run:  npm run seed
  *
- * This is the canonical shape for every maintenance script: build a Flows instance, register
- * the flows folder, execute `init` (which connects Mongo and registers every model), then work
- * against `unsafe.models`. Never import a model directly — the model classes only exist after
- * `init` has run.
+ * This is the canonical shape for every maintenance script: `bootPorts()` connects Mongo and
+ * builds the ports, then the script works against `ports.models`. No Flows instance is needed.
  */
-import { randomUUID } from 'node:crypto';
-import path from 'node:path';
-import { Flows } from '@codeinkit/flows';
-import mongoose from 'mongoose';
-import type { UnsafeContext } from '@type/common';
+import { bootPorts } from '@infra/boot';
+import { disconnectMongo } from '@infra/mongo';
 
 const DEMO_FIREBASE_UID = 'seed-demo-user';
 
-async function bootstrap(): Promise<UnsafeContext> {
-  const flows = new Flows();
-  await flows.registerFolder(path.join(__dirname, '..', '..', 'server', 'src', 'flows'));
-
-  const unsafe = {} as UnsafeContext;
-  await flows.execute('init', { requestId: randomUUID() } as any, unsafe);
-
-  return unsafe;
-}
-
 async function seed() {
-  const unsafe = await bootstrap();
-  const { Account, Note } = unsafe.models;
+  const ports = await bootPorts();
+  const { Account, Note } = ports.models;
 
   const account = await Account.findOneAndUpdate(
     { firebaseUid: DEMO_FIREBASE_UID },
@@ -61,7 +46,7 @@ async function seed() {
 }
 
 seed()
-  .then(() => mongoose.disconnect())
+  .then(() => disconnectMongo())
   .then(() => process.exit(0))
   .catch((error) => {
     console.error(error);

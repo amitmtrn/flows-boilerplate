@@ -1,162 +1,236 @@
 # Server Architecture Guidelines
 
-This server adheres strictly to an **Action-Oriented Architecture** built on
-[`@codeinkit/flows`](https://www.npmjs.com/package/@codeinkit/flows).
+This server follows an **Action-Oriented Architecture** built on
+[`@codeinkit/flows`](https://www.npmjs.com/package/@codeinkit/flows) **v4** (ports) and
+[`@codeinkit/flows-hoa`](https://www.npmjs.com/package/@codeinkit/flows-hoa) (higher-order actions).
+Both are pinned to exact alpha versions in `package.json` (`4.0.0-alpha.0` and `0.1.0-alpha.0`).
 
 > [!CAUTION]
-> The architectural rules in this file are STRICT and MUST be followed without exception by all
-> developers and AI agents.
+> The rules in this file are STRICT and MUST be followed without exception by all developers and
+> AI agents. `npm test` enforces most of them (see [Enforcement](#7-enforcement)).
 
-## The One Golden Rule
+## 1. The model in one screen
 
-The `src/` directory is exclusively reserved for four primitives:
+- A **flow** is an array of **actions**. The array IS the pipeline.
+- An **action** is a sealed function: `(data, unsafe) => data`. It imports nothing except pure
+  `lib/` code. Everything with side effects reaches it through **ports** on `unsafe`.
+- **`lib/`** is pure: deterministic input → output.
+- **`infra/`** holds everything with side effects (Mongo, Firebase, logger, config, clock). It is
+  built once at boot into **ports**, which are handed to `new Flows({ ports })` and deep-frozen.
+- **Higher-order actions (HOAs)** (`withRetry`, `withTimeout`, `withFallback`, `withGuard`) wrap an
+  action to change *how it runs*. They are applied in the flow array, never inside an action.
+- The only mutable thing is **`unsafe.state`** (discouraged), declared in the flow's FLOW MAP.
 
-1. `flows/`
-2. `actions/`
-3. `triggers/`
-4. `types/`
+## 2. The golden rule: `src/` layout
 
-**NO OTHER DIRECTORIES ARE ALLOWED IN `src/`.**
+`src/` holds exactly these six folders. NO OTHER DIRECTORIES ARE ALLOWED IN `src/`.
 
-- There are no `services`, `utils`, `lib`, `config`, `constants`, `models` or `scripts` in `src`.
-- If you need a helper function, it is an **action**.
-- If you need configuration, it is a **getter action** (`src/actions/config/`).
-- If you need constants, they are **getter actions** (`src/actions/constants/`).
-- If you need database models, they are initialised inside **flows**
-  (`src/flows/models/<Name>/init.ts`).
-- If you need a script, it lives outside `src` — in this repo, at the root `scripts/` folder.
+| Folder | Holds | May import (value imports) |
+|---|---|---|
+| `flows/` | One file per process: `triggers`, the ordered action array, FLOW MAP header. Small flow-local actions may live in the file. | `@actions/<domain>/<name>`, `@lib/*`, `@codeinkit/http-trigger/dist` (`handleJson`), `@codeinkit/flows-hoa` |
+| `actions/` | Reusable single-responsibility steps, one per file: `actions/<domain>/<verb>.ts`. Only things a flow references. | `@lib/*` only |
+| `lib/` | PURE functions and constants: projections, `HttpError` re-export, roles. | `@lib/*`, relative files in `lib/`, and the allow-list in `tests/support/archCheck.ts` (`@codeinkit/http-trigger/dist`) |
+| `infra/` | Side effects, built once at boot: `unsafe.ts` (the typed ports contract), `ports.ts`, `boot.ts`, `mongo.ts`, `firebase.ts`, `logger.ts`, `config.ts`, `clock.ts`, `models/`. | anything (npm, `node:*`) and other `infra/` files. Never actions or flows. |
+| `triggers/` | Entry points that decide WHEN to run a flow (intervals, queues, CLI). | `infra/` (types and values), `@codeinkit/flows` types |
+| `types/` | Shared TypeScript interfaces. Type-only: no runtime values. | `import type` only |
 
-### The one documented exception: `src/actions/lib/`
+`import type` is always allowed, from anywhere. That is how an action names `Unsafe`:
+`import type { Unsafe } from '@infra/unsafe'`.
 
-Some things genuinely are not actions: a logger singleton, a third-party SDK wrapper, a pure
-projection function. These live in `src/actions/lib/`. The test for admitting a module here is
-strict — it must be a dependency **of** actions, never a step in a pipeline. If it reads or writes
-application state, it is an action and belongs in a flow's array.
+Boot (`server/index.ts`) and the maintenance scripts (`scripts/db/*`) are outside `src/` and are
+the only other places that value-import `infra/`.
 
----
+### Import matrix
 
-## 1. Flows (`src/flows/`)
+| from \ to | own folder | other action | `lib/` | `infra/` | `flows/` | `types/` | npm / `node:*` |
+|---|---|---|---|---|---|---|---|
+| **action** | n/a (flat files) | ❌ | ✅ | type only | ❌ | type only | ❌ |
+| **lib** | ✅ | ❌ | ✅ | ❌ | ❌ | type only | ❌ (one allow-listed re-export) |
+| **flow** | n/a | ✅ (that is its job) | ✅ | type only | ❌ | type only | only `handleJson` and the HOAs |
+| **infra** | ✅ | ❌ | ✅ | ✅ | ❌ | ✅ | ✅ |
+| **trigger** | n/a | ❌ | ✅ | ✅ | type only | ✅ | ✅ |
 
-A **Flow** is a sequence of actions representing one complete process (`create_note`,
-`update_account`). Flows are arrays of functions; the framework runs them in order, threading the
-returned object into the next action.
+## 3. Flows (`src/flows/`)
 
-### Flow file rules
+A **flow** is one complete process (`create_note`, `update_account`). The framework runs the
+array in order, threading the returned object into the next action.
 
-- **Doc block**: every flow file MUST open with a Flow Map block comment listing its actions and
-  its HTTP route. See [`src/flows/note/create_note.ts`](src/flows/note/create_note.ts).
-- **File order**: 1) doc block, 2) imports, 3) `export const triggers` (if any),
-  4) `export default [...]`, 5) local action functions.
-- **No other exports**: a flow file exports `triggers` and `default` — nothing else. Helper
-  functions stay local and unexported. If something needs to be shared, it is an action and moves
-  to `src/actions/`.
-- **Actions are named function declarations** — never arrow functions, never anonymous. The
-  framework logs `actionFn.name`, and an anonymous action is invisible in traces.
-- **A flow with no `triggers` export is still valid** — it is registered by path and executed by
-  name from a trigger or a script. See
-  [`src/flows/note/archive_stale_notes.ts`](src/flows/note/archive_stale_notes.ts).
+- **FLOW MAP header**: every flow file MUST open with a block comment with the route, an
+  `ACTIONS:` list that matches the array **in order**, and a `STATE (unsafe.state):` block when it
+  uses state. A wrapped step is listed by its inner action name. See
+  [`src/flows/note/create_note.ts`](src/flows/note/create_note.ts) (the reference implementation).
+- **File order**: 1) header, 2) imports, 3) `export const triggers` (if any), 4)
+  `export default [...]`, 5) local action functions.
+- **No other exports**: a flow file exports `triggers` and `default` only.
+- **Actions are named function declarations**, never arrows (the framework logs `actionFn.name`).
+- **A flow with no `triggers` export** is still valid: it is executed by name from a trigger or a
+  script (see `note/archive_stale_notes`).
+- **Reuse happens in flows, not between actions.** To share a step, put the same action in several
+  flow arrays. To share a *sequence* (for example `getIP, verifyAuthToken, getUser`), repeat the
+  steps in each flow: it stays visible and copy-safe. This starter has no shared-chain mechanism.
+- Never put `init` in a flow's path: the framework concatenates every flow whose name contains
+  `init` into one boot flow (this starter has none; models are built in `infra/`).
 
-## 2. Actions (`src/actions/`)
+## 4. Actions (`src/actions/`)
 
-An **Action** is a single, stateless function that does exactly ONE thing.
+An action does exactly ONE thing and is **sealed**:
 
-- **Single responsibility.** One action, one job. If you catch yourself writing "and" in the name,
-  split it.
-- **Strict sequential rule.** NEVER call an action from inside another action, and never hide a
-  data fetch in a helper when it could be its own step. Every step must be visible in the flow's
-  array. (Sharing a private, non-exported helper between two actions in the same file is fine —
-  see `findOrCreateAccount` in [`src/actions/account.ts`](src/actions/account.ts).)
-- **Prefer `data` over `unsafe`.** Use at most ONE `unsafe` parameter per action; actions that
-  only touch `data` are trivially testable.
-- **Named as verbs**: `getUser`, `verifyAuthToken`, `archiveStaleNotes`.
-- **Location**: reusable actions go in `src/actions/` (grouped into subfolders by domain);
-  actions used by exactly one flow stay local to that flow file.
-- **Never import a model directly.** Always reach them through `unsafe.models.<Name>` — the model
-  classes do not exist until the `init` flow has run.
-- **Errors are `HttpError`.** Import it from `@codeinkit/http-trigger/dist`; there is no local
-  error utility. `throw new HttpError(404, 'note not found')`.
+- It value-imports only `@lib/*`. No npm packages, no `node:*`, no `process.env`, no `Date.now()`,
+  no `Math.random()`, no module-level mutable state. Time, config, logging, ids, database and
+  third-party SDKs come from ports.
+- **Never import another action.** Compose in the flow array instead.
+- **Declare the smallest ports you use**: `unsafe: Pick<Unsafe, 'models' | 'clock' | 'state'>`.
+- **Prefer `data` over `unsafe`.** Return a new object: `return { ...data, thing }`. `data` is
+  JSON-cloned between actions, so keep it serializable (no Mongoose documents, no `Date` you care
+  about, no `req`/`res`).
+- **Named as verbs**: `getUser`, `verifyAuthToken`, `loadOwnedNote`.
+- **Errors are `HttpError`**, imported from `@lib/httpError`:
+  `throw new HttpError(404, 'note not found')`.
+- **One file per action** under `actions/<domain>/`. Private helpers may live (unexported) in the
+  same file. An action that grows helpers can become `actions/<domain>/<name>/index.ts` and import
+  its own folder.
+- Every exported action must be used by a flow. Unused exports are dead code and fail the test.
 
-## 3. Triggers (`src/triggers/`)
+## 5. Ports and state
 
-A **Trigger** is an entry point that kicks off a flow: an interval, a queue consumer, a CLI
-command. Triggers do as little as possible — decide *when*, assemble the initial payload, call
-`flows.execute(name, data, unsafe)`.
+### Ports (`infra/unsafe.ts`, `infra/ports.ts`)
 
-HTTP endpoints are the exception: they are declared by the `triggers` export on the flow file
-itself and wired up by `@codeinkit/http-trigger`, so they need nothing in this folder.
+`buildPorts()` returns the frozen ports object. It performs no I/O (the database is read lazily),
+so it works in unit tests without a database. Current ports:
 
-## 4. Types (`src/types/`)
+| Port | What it gives actions |
+|---|---|
+| `log` | `debug/info/warn/error(message, meta?)` |
+| `clock` | `now()`, `date()`, `uptimeSeconds()` |
+| `ids` | `uuid()` |
+| `config` | `firebaseConfigured()`, `archiveSweep()`, `corsOrigins()`, `port()` |
+| `firebase` | `verifyIdToken(token)` |
+| `db` | `readyState()` |
+| `models` | `Account`, `Note` (Mongoose models, compiled once in `infra/models/`) |
 
-Shared TypeScript interfaces and `.d.ts` files. No runtime code.
+Adding a port: add it to `Ports` in `infra/unsafe.ts`, build it in `infra/ports.ts`, and write a
+fake in your test. Actions never read `process.env`: put the setting in `infra/config.ts` and
+expose it through the `config` port.
 
----
+Ports are **read-only**. Never write to a port or below it (`unsafe.models.X = …`). Flows v4
+deep-freezes plain objects and arrays; class instances (a Mongoose model) are left usable.
 
-## 5. Framework behaviour you MUST know
+### State (`unsafe.state`)
 
-These are properties of `@codeinkit/flows` and `@codeinkit/http-trigger`, not of this codebase.
-Violating them produces bugs that look inexplicable.
+`state` is a fresh `{}` for every flow execution and the **only** mutable part of `unsafe`. Use it
+only for values that cannot survive the JSON clone of `data` (here: Mongoose documents that need
+`.save()` / `.deleteOne()`).
 
-### 5.1 `data` is JSON-serialized between EVERY action
+- Type the keys in `State` (`src/types/common.ts`).
+- Declare every key in the flow's FLOW MAP:
 
-The executor runs `JSON.parse(JSON.stringify(data))` before each action. Consequences:
+```
+ * ║  STATE (unsafe.state):                                                   ║
+ * ║    • account      written by getUser                                     ║
+```
 
-- Mongoose documents put on `data` arrive at the next action as plain objects with no `.save()`,
-  and `ObjectId`s become strings. **Put documents on `unsafe`**, and pass a plain projection on
-  `data` (see `toNoteResponse` in [`src/actions/note.ts`](src/actions/note.ts)).
-- `Date` becomes an ISO string. `Map`, `Set`, `undefined` values and class instances do not
-  survive. `req` / `res` must never touch `data`.
-- This is exactly why `unsafe` exists. It is not "the escape hatch for laziness" — it is the
-  channel for everything that cannot be serialized.
+- Exactly one step writes a key; every reader comes after the writer; every declared key is written.
+- Prefer returning a projection in `data` and re-loading by id when you can.
 
-### 5.2 Every flow named `*init*` is merged into ONE `init` flow
+## 6. Higher-order actions (`@codeinkit/flows-hoa`)
 
-`Flows.register()` checks whether the flow name contains `init`; if so it **appends** that flow's
-actions to the existing `init` flow instead of registering a separate one. This is the entire
-mechanism behind model registration — `src/flows/models/Account/init.ts` is never referenced by
-any code, it simply merges into `init`, which `index.ts` executes once at boot.
+HOAs wrap an action: `withRetry`, `withTimeout`, `withFallback`, `withGuard`. Apply them **in the
+flow array**, never inside an action, never around a lib function.
 
-Two consequences:
+```ts
+withRetry(withTimeout(verifyAuthToken as Action, { ms: 3000 }), {
+    maxAttempts: 2,
+    idempotent: true,                         // you must state repeating the step is safe
+    backoffMs: 100,
+    retryOn: (e: any) => e?.code === 'ETIMEOUT',
+}),
+```
 
-- **Never name a non-init flow with `init` in its path.** `flows/user/reinit_cache.ts` would be
-  silently absorbed into the boot sequence and run on every startup.
-- **The merge order is NOT deterministic.** `registerFolder` recurses with `Promise.all`, so no
-  init fragment may assume another has already run. Model init actions therefore fall back to a
-  real import — `ref.module?.mongoose ?? defaultMongoose` — rather than trusting that
-  `src/flows/init.ts` populated `ref.module` first.
+Rules:
 
-### 5.3 Routing
+- `withRetry` requires `idempotent: true | 'via-key'`. Only claim it for a step that writes nothing,
+  or whose write is protected by an idempotency key. Never retry a step that mutates `unsafe.state`.
+- Always set `retryOn`, keep `maxAttempts` at 5 or less, and keep the worst case under ~30 s for an
+  HTTP flow.
+- Order matters: `withRetry(withTimeout(x))` is one timeout per attempt; `withTimeout(withRetry(x))`
+  is one timeout for all attempts. `withTimeout` does not cancel the inner promise.
+- Retry and fallback react to **thrown** errors only. An `HttpError(401)` thrown by a step is final
+  unless your `retryOn` says otherwise.
+- The HOAs type `unsafe` as `unknown`, so a typed action needs an `as Action` cast (import
+  `Action` from `@codeinkit/flows`).
+- `ACTION_ATTEMPT` (see `index.ts`) fires for every attempt, so retries are visible in the logs.
 
-- Every HTTP route is automatically prefixed with `/api/`. `{ path: 'notes' }` registers
-  `/api/notes`; `{ path: 'notes/:id' }` registers `/api/notes/:id` and puts `id` in `data.params`.
-- The initial `data` for an HTTP flow is `{ params, query, headers }`. **The body is not parsed
-  for you** — add `handleJson` to the action array to get `data.body`.
-- Any GET with no matching route falls back to `static/index.html` (SPA routing). If that file is
-  missing the request hangs rather than 404s, which is why a placeholder `static/index.html` is
-  committed.
+## 7. Enforcement
+
+| Where | What |
+|---|---|
+| `npm test` → `tests/architecture.test.ts` | Runs the import-graph checker `tests/support/archCheck.ts` over every file in `src/`: ARCH-001 actions sealed, ARCH-002 lib pure (and no hidden inputs in actions), ARCH-003 flows compose only, ARCH-004 types hold declarations only, ARCH-005 only boot/triggers/scripts value-import `infra/`, ARCH-006 no orphan actions, ARCH-007 FLOW MAP matches the array and `STATE`, ARCH-008 no bare `"*"` tsconfig alias. Also asserts `ARCHITECTURE.md` and `.cursorrules` are identical. |
+| `.skuld/rules.json` | `{ "tier": "strict" }`: when this repo is opened in Skuld, the full FLOW-001…016 checker runs with the same rules. |
+| `npm run typecheck`, `npm run build` | Types and path aliases (`tsc-alias`) resolve. |
+
+The checker is deliberately small. It does not replace Skuld's complete FLOW rules. If a rule
+blocks something you believe is valid, change the architecture on purpose in this file, not by
+sneaking around the test.
+
+## 8. Framework behaviour you MUST know
+
+### 8.1 Ports and HttpTrigger: pass `{}`
+
+`@codeinkit/http-trigger` runs every request as
+`flows.execute(name, data, { ...unsafe, req, res })`. Flows v4 builds the action's `unsafe` as
+`{ ...scope, ...ports, state }` and **rejects** the execution with
+`unsafe key "x" collides with a port` when the scope contains a port key.
+
+So: `new Flows({ ports })`, and `new HttpTrigger(flows, {}, cors, staticDir)`. **The unsafe given
+to HttpTrigger MUST be `{}`.** The same goes for any `flows.execute(name, data, scope)` call in a
+trigger or script. Ports live only on the `Flows` instance. `tests/boot/flows-v4.test.ts` documents it.
+
+### 8.2 `data` is JSON-cloned between EVERY action
+
+`Date` becomes an ISO string; `Map`, `Set`, `undefined` and class instances do not survive; a
+Mongoose document arrives without `.save()` and `ObjectId`s become strings. Put documents on
+`unsafe.state` and project a plain object onto `data`.
+
+### 8.3 Boot order
+
+`bootPorts()` (connect Mongo, then `buildPorts()`) → `new Flows({ ports })` → hooks →
+`registerFolder(src/flows)` → `not-found` flow → triggers → `HttpTrigger`. In v4, `registerFolder`
+loads files in sorted order, one at a time.
+
+### 8.4 Routing
+
+- Every HTTP route is prefixed with `/api/`. `{ path: 'notes/:id' }` registers `/api/notes/:id`
+  and puts `id` in `data.params`.
+- The initial `data` for an HTTP flow is `{ params, query, headers }`. **The body is not parsed**:
+  add `handleJson` to the array to get `data.body`.
+- Any GET with no matching route falls back to `static/index.html` (SPA routing). Keep the
+  committed placeholder `static/index.html`, or those requests hang.
 - Non-GET requests with no match run the `not-found` flow registered in `index.ts`.
 
-### 5.4 A terminal action returns the HTTP response
+### 8.5 A terminal action returns the HTTP response
 
-The last action returns `{ status?, response?, redirect?, headers?, httpSent? }` rather than
-threaded data. The convention here is `{ response: { result, success: true } }`, with `status`
-added only when it is not 200.
+The last action returns `{ status?, response?, redirect?, headers?, httpSent? }`. The convention
+is `{ response: { result, success: true } }`, with `status` added only when it is not 200.
 
-### 5.5 `tsconfig` paths must stay prefixed
+### 8.6 `tsconfig` paths must stay prefixed
 
-`tsconfig-paths` patches Node's resolver **process-wide**, including requires made from inside
-`node_modules`. A `"*": ["node_modules/*", "src/*"]` catch-all therefore collapses nested
-dependency versions onto whichever copy is hoisted, breaking packages that pin their own. Only
-prefixed aliases (`@actions/*`, `@type/*`) belong in `paths`.
+Only prefixed aliases (`@actions/*`, `@infra/*`, `@lib/*`, `@type/*`) belong in `paths`.
+`tsconfig-paths` patches Node's resolver process-wide, so a bare `"*"` catch-all breaks packages
+that pin their own nested dependencies. The test fails on a bare `"*"`.
 
----
-
-## Where did everything else go?
+## 9. Where did everything else go?
 
 | Concern | Location |
 |---|---|
-| Database models | `src/flows/models/<Name>/init.ts` |
-| Config & constants | getter actions in `src/actions/config/`, `src/actions/constants/` |
-| Logger, SDK wrappers, pure helpers | `src/actions/lib/` |
-| Errors | `HttpError` from `@codeinkit/http-trigger/dist` |
-| Maintenance scripts | the repo-root `scripts/` folder |
+| Database models | `src/infra/models/<Name>.ts`, exposed as `unsafe.models` |
+| Config and env | `src/infra/config.ts`, exposed as `unsafe.config` |
+| Logger, Firebase, Mongo | `src/infra/*`, exposed as `unsafe.log`, `unsafe.firebase`, `unsafe.db` |
+| Pure helpers and projections | `src/lib/` |
+| Constants | `src/lib/` (or `types/` for type unions) |
+| Errors | `HttpError` from `@lib/httpError` |
+| Retry, timeout, fallback, guard | HOAs from `@codeinkit/flows-hoa`, in the flow array |
+| Maintenance scripts | repo-root `scripts/` (use `bootPorts()`) |
 | Static assets | `server/static/` |
+
+See [`docs/recipes.md`](docs/recipes.md) for step-by-step recipes and the repo-root
+[`MIGRATING.md`](../MIGRATING.md) for the mapping from the previous (v3) layout.
