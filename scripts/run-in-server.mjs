@@ -7,7 +7,7 @@
  *
  *   cwd           = server/                  → `npx ts-node` finds the server's local binary
  *   NODE_PATH     = server/node_modules      → bare imports resolve to the server's deps
- *   TS_NODE_PROJECT = server/tsconfig.json   → the @actions/* and @type/* aliases resolve
+ *   TS_NODE_PROJECT = server/tsconfig.json   → the @actions/*, @infra/*, @lib/* and @type/* aliases resolve
  *   transpile-only                           → the script sits outside the server's rootDir,
  *                                              which is a type-check error but not a runtime one
  *

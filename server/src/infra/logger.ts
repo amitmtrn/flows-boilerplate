@@ -1,9 +1,5 @@
 /**
- * Winston logger.
- *
- * `src/actions/lib/` is the documented exception to the four-primitive rule (see ARCHITECTURE.md):
- * it holds non-action modules that actions depend on. A logger is a singleton, not a step in a
- * pipeline, so it cannot be an action.
+ * Winston logger (infra). Exposed to actions as the `log` port; never imported by actions.
  *
  * Human-readable output locally; single-line JSON in production so log shippers can parse it.
  */

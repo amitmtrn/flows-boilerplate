@@ -15,13 +15,15 @@
     "moduleResolution": "node",
     "resolveJsonModule": true,
     "baseUrl": ".",
-    // Prefixed aliases ONLY. Never add a bare `"*"` catch-all here: tsconfig-paths patches
+    // Prefixed aliases ONLY (@actions, @infra, @lib, @type). Never add a bare `"*"` catch-all here: tsconfig-paths patches
     // Node's resolver process-wide, so a `"*": ["node_modules/*", ...]` mapping also rewrites
     // requires made from INSIDE node_modules. That flattens nested dependency versions to
     // whichever copy is hoisted, and packages that need their own pinned version break at
     // runtime in ways `tsc` cannot see.
     "paths": {
       "@actions/*": ["src/actions/*"],
+      "@infra/*": ["src/infra/*"],
+      "@lib/*": ["src/lib/*"],
       "@type/*": ["src/types/*"]
     },
     "isolatedModules": true,

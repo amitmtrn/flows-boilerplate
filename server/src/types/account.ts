@@ -2,8 +2,6 @@ import type { Document, Types } from 'mongoose';
 
 export type AccountRole = 'user' | 'admin';
 
-export const ACCOUNT_ROLES: AccountRole[] = ['user', 'admin'];
-
 export interface IAccountSettings {
     locale: string;
     theme: 'system' | 'light' | 'dark';

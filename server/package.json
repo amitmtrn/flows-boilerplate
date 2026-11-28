@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@codeinkit/flows": "^3.1.2",
+    "@codeinkit/flows": "4.0.0-alpha.0",
+    "@codeinkit/flows-hoa": "0.1.0-alpha.0",
     "@codeinkit/http-trigger": "^1.1.1",
     "dotenv": "^16.4.5",
     "firebase-admin": "^13.4.0",

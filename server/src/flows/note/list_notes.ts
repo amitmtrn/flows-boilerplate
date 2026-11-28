@@ -8,20 +8,22 @@
  * ║  ACTIONS:                                                                ║
  * ║    • getIP                 resolve client ip                             ║
  * ║    • verifyAuthToken       bearer token → data.firebaseUser              ║
- * ║    • getUser               find-or-create → unsafe.account               ║
+ * ║    • getUser               find-or-create → unsafe.state.account         ║
  * ║    • parseListQuery        normalise pagination + filters                ║
  * ║    • queryNotes            run the paged query                           ║
  * ║    • formatNotes           shape the response envelope                   ║
  * ║                                                                          ║
+ * ║  STATE (unsafe.state):                                                   ║
+ * ║    • account      written by getUser                                     ║
+ * ║                                                                          ║
  * ╚══════════════════════════════════════════════════════════════════════════╝
  */
-import { getIP } from '@actions/ip';
-import { verifyAuthToken } from '@actions/auth';
-import { getUser } from '@actions/account';
-import { toNoteResponse } from '@actions/note';
-import type { IAccount } from '@type/account';
+import { getIP } from '@actions/ip/getIP';
+import { verifyAuthToken } from '@actions/auth/verifyAuthToken';
+import { getUser } from '@actions/account/getUser';
+import { toNoteResponse } from '@lib/noteResponse';
+import type { Unsafe } from '@infra/unsafe';
 import type { NoteResponse } from '@type/note';
-import type { Models } from '@type/common';
 
 export const triggers = [{ type: 'http', method: 'GET', path: 'notes' }];
 export default [
@@ -60,9 +62,9 @@ async function parseListQuery(data: { query?: Record<string, string> }) {
     return { ...data, list };
 }
 
-async function queryNotes(data: { list: ListQuery }, unsafe: { models: Models; account: IAccount }) {
+async function queryNotes(data: { list: ListQuery }, unsafe: Pick<Unsafe, 'models' | 'state'>) {
     const filter: Record<string, unknown> = {
-        accountId: unsafe.account._id,
+        accountId: unsafe.state.account!._id,
         archived: data.list.archived,
     };
     if (data.list.tag) filter.tags = data.list.tag;
