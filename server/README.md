@@ -1,11 +1,13 @@
 # server
 
-An action-oriented API server built on [`@codeinkit/flows`](https://www.npmjs.com/package/@codeinkit/flows)
-and [`@codeinkit/http-trigger`](https://www.npmjs.com/package/@codeinkit/http-trigger), with
-MongoDB via Mongoose and Firebase ID-token authentication.
+An action-oriented API server built on [`@codeinkit/flows`](https://www.npmjs.com/package/@codeinkit/flows) v4
+(ports), [`@codeinkit/flows-hoa`](https://www.npmjs.com/package/@codeinkit/flows-hoa) and
+[`@codeinkit/http-trigger`](https://www.npmjs.com/package/@codeinkit/http-trigger), with MongoDB via
+Mongoose and Firebase ID-token authentication.
 
 - **Architecture rules**: [ARCHITECTURE.md](./ARCHITECTURE.md) (mirrored to `.cursorrules`)
-- **Agent quick reference**: [CLAUDE.md](./CLAUDE.md)
+- **Agent quick reference**: [AGENTS.md](./AGENTS.md) (`CLAUDE.md` points to it)
+- **Recipes**: [docs/recipes.md](./docs/recipes.md)
 
 ## Quick start
 
@@ -22,22 +24,24 @@ setting up auth.
 ## Layout
 
 ```
-index.ts              boot: hooks → registerFolder → execute('init') → triggers → listen
+index.ts              boot: bootPorts → new Flows({ ports }) → hooks → registerFolder → triggers → listen
 src/
   flows/              one file per process; the array IS the pipeline
-    init.ts             db connection + shared modules (merged with every models/*/init.ts)
-    models/<Name>/      schema registration → unsafe.models.<Name>
     health/ account/ note/
-  actions/            reusable single-responsibility steps
-    auth.ts             token → data.firebaseUser
-    account.ts          data.firebaseUser → unsafe.account
-    note.ts             ownership-scoped loading + projection
-    ip.ts
-    config/firebase.ts  env-driven Firebase Admin
-    constants/roles.ts  constants as getter actions
-    lib/logger.ts       winston (the one non-action module location)
+  actions/            sealed steps, one per file (import only @lib/*; I/O through `unsafe` ports)
+    auth/verifyAuthToken.ts   token → data.firebaseUser
+    account/getUser.ts        data.firebaseUser → unsafe.state.account
+    note/loadOwnedNote.ts     ownership-scoped loading → unsafe.state.note
+    ip/getIP.ts
+  lib/                PURE: httpError, roles, noteResponse, accountResponse
+  infra/              side effects, built once into frozen ports
+    unsafe.ts           the typed ports contract (types only)
+    ports.ts boot.ts    buildPorts() / bootPorts()
+    mongo.ts firebase.ts logger.ts config.ts clock.ts models/
   triggers/           interval.ts — background work, opt-in via env
-  types/              shared interfaces
+  types/              shared interfaces (type-only)
+tests/                jest: actions, flows with fake ports, architecture self-scan
+docs/recipes.md       how to add an endpoint, action, port, model, HOA, trigger
 static/               SPA assets; the client build lands here
 ```
 
@@ -63,6 +67,10 @@ See [.env.example](./.env.example). `MONGODB_URI` is the only variable needed to
 `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` (or
 `GOOGLE_APPLICATION_CREDENTIALS`) are needed before any authenticated endpoint will work.
 
+## Tests
+
+`npm test` runs offline (no Mongo, no network, no Firebase). It includes the architecture self-scan.
+
 ## Adding an endpoint
 
 1. Create `src/flows/<domain>/<verb>_<noun>.ts` with a Flow Map doc block.
@@ -70,7 +78,8 @@ See [.env.example](./.env.example). `MONGODB_URI` is the only variable needed to
    `/api/` prefix is added for you.
 3. `export default [...]` listing the actions in order. Add `handleJson` if you read the body,
    and `verifyAuthToken, getUser` if you need an account.
-4. Write each local action as a named function doing one thing.
+4. Write each local action as a named function doing one thing, taking only the ports it needs
+   (`unsafe: Pick<Unsafe, 'models' | 'state'>`).
 5. End with a formatter returning `{ response: { result, success: true } }`.
 
 No route table to update — `registerFolder` discovers the file at boot.
