@@ -5,11 +5,13 @@ A monorepo starter for an action-oriented API server plus a React/Capacitor clie
 | Package | Stack |
 |---|---|
 | [`server/`](./server) | Node + TypeScript, [`@codeinkit/flows`](https://www.npmjs.com/package/@codeinkit/flows) v4 action pipelines with ports, [`@codeinkit/flows-hoa`](https://www.npmjs.com/package/@codeinkit/flows-hoa), `@codeinkit/http-trigger`, MongoDB/Mongoose, Firebase Admin, Jest |
-| [`client/`](./client) | React + Vite + TypeScript, Tailwind + shadcn/ui (atomic design), Redux Toolkit, TanStack Query, react-i18next (en/he + RTL), Firebase auth, Capacitor |
-| [`scripts/`](./scripts) | Monorepo tooling: setup, dev, build, mobile sync, DB seed/migrate |
+| [`client/`](./client) | React + Vite + TypeScript, UI flows on [`@codeinkit/dom-trigger`](https://www.npmjs.com/package/@codeinkit/dom-trigger), Tailwind + shadcn/ui (atomic design), design tokens (Norn Thread), Storybook, Redux Toolkit, TanStack Query, react-i18next (en/he + RTL), Firebase auth, Capacitor |
+| [`scripts/`](./scripts) | Monorepo tooling: setup, dev, build, mobile sync, DB seed/migrate, contracts and events codegen |
+| [`docs/recipes/`](./docs/recipes) | Step-by-step recipes for the common changes |
 
-It ships one complete vertical slice — Google sign-in plus `Note` CRUD — so every convention is
-demonstrated by working code rather than described in prose.
+It ships two complete vertical slices, so every convention is demonstrated by working code rather
+than described in prose: Google sign-in plus `Note` CRUD, and a `Booking` example driven by UI
+flows (idempotent create, a long-running confirm job followed over SSE).
 
 ## Quick start
 
@@ -38,12 +40,14 @@ Authenticated endpoints need the `FIREBASE_*` variables on both sides.
 | `npm run dev:server` / `dev:client` | run just one |
 | `npm run build` | build the client into `server/static`, then compile the server |
 | `npm start` | run the production build — SPA and API on one origin, port 3000 |
-| `npm run lint` | eslint the client |
-| `npm test` | server tests (Jest, incl. the architecture self-scan) then client tests (Vitest); offline, no database |
+| `npm run lint` | eslint the client, including the layer boundaries (0 errors, 0 warnings) |
+| `npm test` | server tests (Jest, incl. the architecture self-scan) then client tests (Vitest, incl. the UI ratchet, every story and the contrast test); offline, no database |
 | `npm run typecheck` | `tsc --noEmit` on the server and the client |
 | `npm run contracts` / `contracts:check` | generate `client/src/infra/contracts.gen.ts` from the server flows / fail when it is stale |
 | `npm run events` / `events:check` | generate `client/src/events/events.gen.ts` from the client flows / fail when it is stale |
+| `npm run tokens` / `tokens:check` | generate the CSS variables and the Tailwind theme from `client/src/tokens/tokens.json` / fail when they are stale |
 | `npm run size` | build the client in memory and check the gzip budget of the UI-flows runtime chunk |
+| `npm --prefix client run storybook` / `build-storybook` | Storybook on :6006 / static build into `client/storybook-static` (not committed) |
 | `npm run seed` | insert a demo account and notes |
 | `npm run migrate` | run pending migrations (recorded in the `migrations` collection) |
 | `npm run mobile -- android\|ios [--prod]` | build the web bundle and `cap sync` |
@@ -53,7 +57,8 @@ Authenticated endpoints need the `FIREBASE_*` variables on both sides.
 ```
 flows-boilerplate/
 ├── package.json          thin orchestrator — delegates with `npm --prefix`
-├── AGENTS.md             index of the agent rules (server + client)
+├── AGENTS.md             index of the agent rules (server + client) and the commands to run
+├── docs/recipes/         step-by-step: UI flow + event, server flow + contracts, job + SSE, component + story, token
 ├── MIGRATING.md          mapping from the previous (flows v3) layout
 ├── .skuld/rules.json     tier: strict — Skuld applies the full FLOW rules to this repo
 ├── scripts/
@@ -69,16 +74,22 @@ flows-boilerplate/
 │   ├── src/triggers/     background work
 │   ├── src/types/        type-only
 │   ├── tests/            jest: action tests, flow tests with fake ports, architecture self-scan
-│   ├── docs/recipes.md   step-by-step recipes (add endpoint / action / port / model / HOA)
+│   ├── docs/recipes.md   server-only recipes (add endpoint / action / port / model / HOA)
 │   └── static/           the client build lands here
 └── client/
-    ├── src/components/{atoms,molecules,organisms,templates}, pages, hooks, lib, store, i18n
+    ├── ARCHITECTURE.md   UI flows, events, ports, scoping, layers, the UI ratchet, Storybook, tokens
+    ├── src/components/{atoms,molecules,organisms,templates}   each with its *.stories.tsx
+    ├── src/pages, hooks, lib (pure), store, i18n
     ├── src/flows/        UI flows, run by DOM events (flows:domain.verb)
     ├── src/actions/      UI actions — I/O only through `unsafe` ports
-    ├── src/infra/        ports (server, store, cache, dom, …) + contracts.gen.ts
-    ├── src/triggers/     dom trigger: start/stop, route scoping
+    ├── src/infra/        ports (server, store, cache, dom, …), apiClient, env + contracts.gen.ts
+    ├── src/triggers/     dom trigger: start/stop, FlowScope (route scoping)
     ├── src/events/       events.gen.ts (generated) + the typed emitter
-    └── tests/            vitest: lib, infra, actions, flows, trigger, contracts, one organism
+    ├── src/tokens/       tokens.json → tokens.gen.css + tailwind.gen.ts
+    ├── src/storybook/    story decorators, in-memory API fake, fixtures
+    ├── .storybook/       Storybook config (Vite builder)
+    ├── scripts/          uiLayers.mjs (the layer table), tokens.mjs, size.mjs
+    └── tests/            vitest: lib, infra, actions, flows, trigger, contracts, tokens, stories, UI ratchet
 ```
 
 ## Architecture in one paragraph each
@@ -97,9 +108,23 @@ auto-prefixed with `/api/`; **HttpTrigger must be given `{}` as its unsafe**) ar
 [server/AGENTS.md](./server/AGENTS.md).
 
 **Client.** Components are placed in one of four atomic layers and dependencies point strictly
-downward, so a component's layer tells you exactly what it is allowed to touch. Server data lives
-in TanStack Query, never mirrored into Redux. All API traffic goes through one client that attaches
-the Firebase token and retries once on 401. Rules in [client/AGENTS.md](./client/AGENTS.md).
+downward, so a component's layer tells you exactly what it is allowed to touch. Components emit DOM
+events and UI flows act on them: the same engine as the server, with the store, the query cache,
+the server and the DOM as typed ports. Server data lives in TanStack Query, never mirrored into
+Redux. All API traffic goes through one authenticated fetch that attaches the Firebase token and
+retries once on 401. Colours are design tokens, generated into CSS variables and the Tailwind
+theme. Every atom, molecule and organism has a Storybook story that runs in the test suite. The
+layer rules are a ratchet (`npm test`) with matching ESLint boundaries (`npm run lint`). The full
+rules are in [client/ARCHITECTURE.md](./client/ARCHITECTURE.md), with a quick reference for agents
+in [client/AGENTS.md](./client/AGENTS.md).
+
+## The UI ratchet, Storybook and tokens
+
+| What | Where | Enforced by |
+|---|---|---|
+| Layer rules UI-001…008 and UIF-001 (imports point down, no events below organisms, no I/O in components, every event has a flow, tokens only, a story per component, browser-free flows code) | `client/scripts/uiLayers.mjs` (one table) | `npm run lint` (ESLint boundaries) and `npm test` (`client/tests/architecture.test.ts`, baseline `architecture.baseline.json`: it can only go down, and it is empty) |
+| Storybook 10 (Vite builder): a story per atom, molecule and organism, in-memory fakes only, a panel listing the `flows:*` events each story emits | `client/.storybook`, `client/src/storybook`, `*.stories.tsx` | `npm test` runs every story and the event contract; `build-storybook` |
+| Norn Thread design tokens, light and dark | `client/src/tokens/tokens.json` → `tokens.gen.css`, `tailwind.gen.ts` | `tokens:check`, the contrast test (4.5:1 text, 3:1 graphics) |
 
 ## UI flows: the booking example
 
@@ -118,7 +143,7 @@ BookingForm ── flows:booking.submit ──▶ document ──▶ DomTrigger 
 | UI flows (FLOW MAP header on each) | `client/src/flows/`: `booking/submit_booking`, `booking/confirm_booking`, `booking/reveal_booking`, `app/init` |
 | UI actions: I/O only through `unsafe` ports | `client/src/actions/` |
 | Ports, frozen on `new Flows({ ports })` | `client/src/infra/` (`store`, `cache`, `server`, `dom`, `nav`, `toast`, `storage`, `clock`, `ids`, `log`, `monitor`) |
-| Trigger: started once in `main.tsx`, route scoping (`<FlowScope prefix="booking/">`), run status → `flows` slice | `client/src/triggers/` |
+| Trigger: started once in `main.tsx`, route scoping (dom-trigger's `trigger.scope`, held by `<FlowScope prefix="booking/">`), run status → `flows` slice | `client/src/triggers/` |
 | Components: organisms emit with `useEmit`, read status with `useFlowStatus` | `client/src/components/`, `client/src/pages/Booking.tsx` (`/bookings`) |
 | Server flows with zod `input` / `output` exports | `server/src/flows/booking/`, `server/src/flows/jobs/` |
 
@@ -131,14 +156,18 @@ What it shows:
   `contracts.gen.ts` (`server.call('booking/create_booking', { input })` is typed and routed by it);
   `npm run events` turns the client flows' dom triggers into `events.gen.ts` (`UiEvents`,
   `DocumentEventMap`). Both have a `:check` script and a test that fail when the file is stale.
+- **Stories are tests.** Every story runs in Vitest with its play function; each `flows:*` event a
+  story emits must pass the `input` schema of the flow that listens to it.
 - **Safe retries.** The UI flow assigns an idempotency key, then
   `withFallback(withRetry(withTimeout(createBookingOnServer)), rollbackAndExplain)`; the server
-  wraps the write in `withIdempotency` (Mongo store, 24 h TTL), so a retry never books twice.
+  wraps the write in `withIdempotency` (Mongo store, 24 h TTL), so a retry never books twice. An
+  idempotency error answers with its own status (409 in progress, 422 conflict) and a JSON body
+  that carries `code`.
 - **Long-running work.** `POST /api/bookings/:id/confirm` answers `202 { jobId }`; the UI flow
   follows the job on `GET /api/jobs/:id/events` (SSE read with `fetch`, so the `Authorization`
   header is sent; `Last-Event-ID` resume; polling `GET /api/jobs/:id` as fallback), and `app/init`
   re-attaches to it after a reload. The job store is in memory: one server process only (see
-  `server/src/infra/jobs.ts` for what several instances need).
+  `server/src/infra/jobs.ts`; several instances need a shared store, which is not decided yet).
 - **Abort is not failure.** Leaving the page aborts the route's flows: the run is `cancelled`, no
   fallback runs.
 
@@ -166,16 +195,18 @@ by design.
 2. `appId` / `appName` in `client/capacitor.config.ts` — **before** running `npx cap add`
 3. `<title>` in `client/index.html` and `app.name` in `client/src/i18n/locales/*.json`
 4. The default database name in `server/.env`
-5. The API hosts in `getApiBaseUrl()` in `client/src/lib/config.ts`
-6. Replace the `Note` slice with your own domain: a model in `server/src/infra/models/`, the CRUD
-   flows, the client hook and the components (recipes in [server/docs/recipes.md](./server/docs/recipes.md))
+5. The API hosts in `getApiBaseUrl()` in `client/src/infra/env.ts`
+6. Replace the `Note` and `Booking` slices with your own domain: a model in
+   `server/src/infra/models/`, the server flows, the UI flows, the hooks and the components
+   (recipes in [docs/recipes/](./docs/recipes/) and [server/docs/recipes.md](./server/docs/recipes.md))
+7. The palette in `client/src/tokens/tokens.json` (then `npm run tokens`)
 
 ## Dependencies and status
 
 The server and the client depend on `@codeinkit/flows@4.0.0-alpha.1` and
-`@codeinkit/flows-hoa@0.2.0-alpha.0`, the client also on `@codeinkit/dom-trigger@0.1.0-alpha.0`,
-all pinned exactly (alpha releases published under the `next` tag). The server uses
-`@codeinkit/http-trigger@2.0.0`. Upgrade them on purpose:
+`@codeinkit/flows-hoa@0.2.0-alpha.1`, the client also on `@codeinkit/dom-trigger@0.2.0-alpha.0`,
+all pinned exactly (alpha releases). The server uses `@codeinkit/http-trigger@2.0.0`. Storybook
+(`storybook`, `@storybook/react-vite`) is pinned exactly at `10.6.9`. Upgrade them on purpose:
 alpha versions may change.
 
 ## Tests
@@ -184,5 +215,8 @@ alpha versions may change.
 the network or Firebase: actions are tested with plain fakes for the ports they declare, flows are
 executed with `new Flows({ ports })` and fake ports, and `tests/architecture.test.ts` scans
 `server/src` for rule violations. On the client, flows, actions, lib and infra run in plain Node
-(the dom trigger listens on an `EventTarget`); only the organism and boot tests use jsdom. One
-server test talks real HTTP, on a loopback port, to prove the SSE route.
+(the dom trigger listens on an `EventTarget`); the story, organism and boot tests use jsdom. Every
+Storybook story runs there with its play function, no browser needed. One server test talks real
+HTTP, on a loopback port, to prove the SSE route.
+
+Run them without a database configured: `env -u MONGODB_URI -u MONGODB_DB npm test`.

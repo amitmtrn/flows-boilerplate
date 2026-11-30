@@ -3,7 +3,7 @@
  *
  * Boot sequence:
  *   1. `bootPorts()` connects Mongo and builds the ports (log, clock, ids, config, firebase,
- *      db, models). Ports are the only way actions reach I/O.
+ *      db, models, idempotency, jobs). Ports are the only way actions reach I/O.
  *   2. `new Flows({ ports })` — the framework deep-freezes the ports and gives each execution
  *      a fresh `unsafe.state`. Hooks attach timing/logging.
  *   3. `registerFolder(src/flows)` — every *.ts under src/flows becomes a flow named after its

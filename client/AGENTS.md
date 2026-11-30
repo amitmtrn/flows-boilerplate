@@ -4,10 +4,36 @@
 assistant. These rules are MANDATORY. Follow them strictly on every change. They override default
 behavior and any habit of writing code from scratch.**
 
-This is the single source of truth for UI structure. (`CLAUDE.md` points here.)
+This is the quick reference. The full rules, with the reasons, are in
+[ARCHITECTURE.md](./ARCHITECTURE.md). (`CLAUDE.md` points here.) Step-by-step recipes:
+[`../docs/recipes/`](../docs/recipes/).
 
 Stack: React + Vite + TypeScript, Capacitor (mobile), shadcn/ui + Radix primitives, Tailwind CSS,
-Redux Toolkit, TanStack Query, `react-router`, `react-i18next`.
+Redux Toolkit, TanStack Query, `react-router`, `react-i18next`, UI flows on `@codeinkit/flows/core`
++ `@codeinkit/dom-trigger` + `@codeinkit/flows-hoa` (exact alpha pins), Storybook 10.
+
+## 0. Before you finish a client change
+
+Run these from `client/` (or the same names from the repo root). All must pass:
+
+| Command | Must be |
+|---|---|
+| `npm run typecheck` | clean |
+| `npm run lint` | 0 errors, 0 warnings (it includes the layer boundaries) |
+| `npm test` | green: unit tests, the UI ratchet, every story, the event contract, contrast |
+| `npm run build` | succeeds |
+| `npm run events:check` | fresh (run `npm run events` after changing a flow's `triggers` or `input`) |
+| `npm run tokens:check` | fresh (run `npm run tokens` after changing `src/tokens/tokens.json`) |
+| `npm run contracts:check` (repo root) | fresh (run `npm run contracts` after changing a server flow's `triggers`, `input` or `output`) |
+| `npm run build-storybook` | succeeds, when you touched a story or `.storybook/` |
+| `npm run size` | within budget, when you touched the flows runtime or its dependencies |
+
+Never edit a generated file: `src/events/events.gen.ts`, `src/infra/contracts.gen.ts`,
+`src/tokens/tokens.gen.css`, `src/tokens/tailwind.gen.ts`.
+
+**The UI ratchet baseline (`tests/architecture.baseline.json`) can only go down. It is empty:
+do not add entries.** Fix the code instead. If you fix a baselined violation, lower its entry in
+the same change.
 
 ---
 
@@ -18,15 +44,16 @@ component MUST be placed in the correct layer:
 
 | Layer | Lives in | What belongs here | Forbidden here |
 |---|---|---|---|
-| **atoms** | `components/atoms/` | Single-purpose primitives: buttons, inputs, icons, typography, layout primitives, pure visual effects, shadcn/ui primitives. | Stores, contexts, domain hooks, data fetching, business logic, importing a molecule/organism. |
-| **molecules** | `components/molecules/` | Small reusable compositions of atoms forming one unit (card + text + button, a field group, a small modal). May hold **local UI state**. | Feature/business logic, store/context access, data fetching. |
-| **organisms** | `components/organisms/<feature>/` | Feature-specific composed sections. May use hooks, stores, contexts, queries and business logic (lists, panels, wizards, route guards). Feature-namespaced subfolders are the norm. | — |
-| **templates** | `components/templates/` | Page-level layout scaffolds composing organisms; define page structure. | Routing/navigation decisions (keep those in pages). |
-| **pages** | `src/pages/` | Route handlers that render templates and decide navigation. | Heavy markup — delegate to a template. |
+| **atoms** | `components/atoms/` | Props, callbacks, tokens. Single-purpose primitives, shadcn/ui primitives. | Store, queries, `hooks/`, contexts, events, importing a molecule/organism. |
+| **molecules** | `components/molecules/` | Compose atoms into one unit. **Local UI state**, callbacks up, i18n. | Store, queries, `hooks/`, contexts, events (`useEmit`, `CustomEvent`, `dispatchEvent`). |
+| **organisms** | `components/organisms/<feature>/` | Feature sections. `useEmit` for domain events, `useFlowStatus`, store selectors, read queries through `hooks/`, navigation. | `fetch`, `apiClient`, `infra/*`, `server.call`, running or scoping flows. |
+| **templates** | `components/templates/` | Layout only: slots and structure, composing organisms. | Events, store, navigation decisions (keep those in pages). |
+| **pages** | `src/pages/` | Route params, flow scoping (`<FlowScope prefix="booking/">`), choose a template. | Heavy markup, direct I/O. |
 
 ### Downward-dependency rule (never violate)
 
-Dependencies point strictly **down**: `atoms ← molecules ← organisms ← templates ← pages`.
+Dependencies point strictly **down**: `atoms ← molecules ← organisms ← templates ← pages`. A file
+may import its own layer.
 
 An **upward import is always a bug** (e.g. a file in `atoms/` importing from
 `@/components/molecules/...`). If you hit that, the component is in the wrong layer — promote it,
@@ -34,7 +61,7 @@ or extract the shared primitive down into an atom.
 
 ### Decision checklist — run BEFORE creating any component
 
-1. Touches a store / context / domain hook / query, or holds feature logic? → **organism**
+1. Touches a store / context / domain hook / query, emits an event, or holds feature logic? → **organism**
 2. A layout scaffold for a whole route? → **template**
 3. A composition of atoms with only local UI state and no business logic? → **molecule**
 4. A primitive with no app dependencies? → **atom**
@@ -46,8 +73,14 @@ Worked examples in this repo:
 - `atoms/button.tsx` — pure primitive, no app imports.
 - `molecules/NoteCard.tsx` — composes atoms, raises intent through callbacks, fetches nothing.
 - `organisms/notes/NoteList.tsx` — owns the queries, mutations, navigation and toasts.
+- `organisms/booking/BookingForm.tsx` — emits `flows:booking.submit` with `useEmit`, shows the
+  pending state from `useFlowStatus`. No fetch, no mutation.
 - `templates/AppShell.tsx` — structure only.
 - `pages/Notes.tsx` — picks the template and decides where the buttons navigate.
+- `pages/Booking.tsx` — holds the `booking/` flow scope, reads the route params, picks the template.
+
+**Every atom, molecule and organism has a story** next to it (`<Name>.stories.tsx`). A component
+without one fails `npm test` (UI-008). See section 8.
 
 ---
 
@@ -72,8 +105,11 @@ there. Do not author from scratch when an equivalent exists.
 - **Named exports** for components, except `pages/`, which use default exports for the router.
 - **PascalCase filenames** for components. shadcn primitives in `atoms/` keep their lowercase
   upstream names (`button.tsx`) so `npx shadcn add` keeps working.
-- **Tailwind + `cn()` only.** No inline `style` objects, no CSS modules, no hard-coded hex colours
-  — every colour comes from the tokens in `src/index.css`.
+- **Tailwind + `cn()` only.** No inline `style`, no CSS modules, no hex or `rgb()`/`hsl()` colours
+  (UI-007). Every colour is a token class: the shadcn names (`bg-background`, `text-muted-foreground`,
+  `bg-primary/90`) or the palette (`text-norn-gold-text`, `bg-norn-added-tint`). Error TEXT is
+  `text-norn-error-text`. To change or add a colour, edit `src/tokens/tokens.json` and run
+  `npm run tokens`. Never write a colour in `index.css` or a component.
 - **i18n for every user-visible string.** `useTranslation()` + a key in
   `src/i18n/locales/{en,he}.json`. Never inline English (or Hebrew) in JSX.
 - **RTL**: use logical utilities (`ms-`/`me-`, `ps-`/`pe-`, `text-start`/`text-end`) rather than
@@ -83,7 +119,9 @@ there. Do not author from scratch when an equivalent exists.
 
 | Kind of state | Where it goes |
 |---|---|
-| Server data (notes, account) | **TanStack Query** via a hook in `src/hooks/` |
+| Server data (notes, bookings, account) | **TanStack Query** via a hook in `src/hooks/` |
+| Is my command still running? Did it fail? | `useFlowStatus('<event>')` (the `flows` slice, written by the dom trigger). Never a hand-made loading flag. |
+| What a UI flow is in the middle of (optimistic rows, job progress) | A slice the flow's actions write through the `store` port (`bookingUi`) |
 | Auth session | `AuthProvider` / `useAuth` |
 | Cross-cutting client state | **Redux Toolkit** slice in `src/store/slices/` |
 | One component's own state | `useState` in that component |
@@ -92,13 +130,16 @@ Never mirror server data into Redux — that is what creates two sources of trut
 
 ## 5. Data access
 
-**No component calls `fetch` directly.** All API traffic goes through `src/lib/apiClient.ts`,
-which attaches the Firebase token, retries once on 401, and unwraps the server's
-`{ result, success }` envelope.
+**No component calls `fetch`, imports `infra/*` or the API client (UI-004).**
 
-New endpoint → add a hook in `src/hooks/` using `api.*` and a key from `src/lib/queryKeys.ts`.
-Add the key to `queryKeys` rather than inlining an array literal, or invalidation will silently
-stop matching.
+- **Reads** (lists, details): a TanStack Query hook in `src/hooks/` that calls `api.*` from
+  `src/infra/apiClient.ts`, with a key from `src/lib/queryKeys.ts`. Add the key to `queryKeys`
+  rather than inlining an array literal, or invalidation will silently stop matching.
+- **Writes and anything with steps** (optimistic update, retry, rollback, a long-running job): a
+  **UI flow**. The organism emits a command; the flow calls the server through the `server` port
+  and updates the cache through the `cache` port. See section 7.
+- The notes feature still writes with mutation hooks (`useCreateNote`, …). That is allowed; new
+  multi-step work should be a flow.
 
 ## 6. Adding a shadcn primitive
 
@@ -108,3 +149,53 @@ npx shadcn@latest add <name>
 
 `components.json` maps `ui` → `@/components/atoms`, so primitives land in the atoms layer
 automatically. Do not move them.
+
+## 7. UI flows, actions and events
+
+Full rules: [ARCHITECTURE.md](./ARCHITECTURE.md) sections 3 to 8. The non-negotiables:
+
+1. **Components emit, flows act.** An organism raises a command with
+   `const emit = useEmit(rootRef); emit('booking.submit', detail)`. Atoms, molecules and templates
+   raise callbacks, never events (UI-002).
+2. **Event names** are `domain.verb`, lowercase. Commands in the present tense
+   (`booking.submit`), facts in the past tense (`booking.created`). The DOM type is `flows:<name>`.
+3. **Every emitted event has a flow** with a dom trigger for it (UI-005). Every flow exports a zod
+   `input` for its detail. After changing `triggers` or `input`, run `npm run events`.
+4. **A flow file** exports `triggers`, `input` and `default` (the action array), and opens with a
+   FLOW MAP header whose `ACTIONS:` list matches the array. It imports `@/actions/*`, `@/lib/*`,
+   `zod` and the HOAs. Nothing else.
+5. **An action** is one named function per file in `src/actions/<domain>/`. It value-imports only
+   `@/lib/*` and slice action creators (`@/store/slices/*`). All I/O is a port on `unsafe`:
+   `store`, `cache`, `server`, `dom`, `nav`, `toast`, `storage`, `clock`, `ids`, `log`, `monitor`.
+   Declare the smallest `Pick<Unsafe, ...>`.
+6. **Flows code is browser-free (UIF-001).** No `document`, `window`, `localStorage`,
+   `sessionStorage`, `navigator`, `fetch` or React in `actions/`, `lib/` or `flows/`. Code with
+   side effects goes in `infra/` and reaches actions as a port.
+7. **Server calls are typed by the contract:** `unsafe.server.call('<server flow id>', { input,
+   idempotencyKey, signal: ctx.signal, runId })`. Follow a `202 { jobId }` with
+   `unsafe.server.watch(jobId, …)`.
+8. **Retry only what is safe.** `withRetry` needs `idempotent` and `retryOn: isTransient`. A write
+   is retried only with an idempotency key (`idempotent: 'via-key'`).
+9. **Abort is not failure.** Use `fallbackOn: isNotAbort`; pass `ctx.signal` on.
+10. **Toasts take an i18n key**, never text: `unsafe.toast.show('booking.created', 'success')`.
+11. **Scoping belongs to the page.** A route's flows go under a prefix listed in `ROUTE_SCOPED`
+    (`src/triggers/dom.ts`) and the page wraps its content in `<FlowScope prefix="…">`.
+12. **Tests:** a flow test runs the real flow with `tests/support/fakePorts.ts`, in Node.
+
+## 8. Stories
+
+1. Every atom, molecule and organism has `<Name>.stories.tsx` next to it.
+2. Stories never import `infra/*`, `providers/*`, `config/*` or flows. The fakes are in
+   `src/storybook/`: fixtures, `fakeApi` (`PENDING`, `ApiError`, `fakeApiCalls`), and the global
+   decorators. Configure a story with `parameters: { app: { route, auth, store, api } }`.
+3. An organism that emits an event has a play function that asserts the event name and detail:
+   `expect(capturedFlowEvents(canvasElement)).toEqual([{ name, detail }])`.
+4. `npm test` runs every story (with its play function) in jsdom and checks every captured event
+   against the `input` of the flow that listens. No browser needed.
+
+## 9. The UI ratchet
+
+`npm test` scans `src/` (rules UI-001…008 and UIF-001, listed in
+[ARCHITECTURE.md](./ARCHITECTURE.md#11-enforcement-the-ui-ratchet)); `npm run lint` gives the same
+feedback for the import, global and style rules while you type. Both read one table:
+`scripts/uiLayers.mjs`. Fix the code, not the test or the baseline.

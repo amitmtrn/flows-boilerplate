@@ -38,7 +38,7 @@ New: `@infra/*` and `@lib/*` aliases, `.skuld/rules.json`, `server/jest.config.j
 
 ## Steps for an existing project
 
-1. `npm i @codeinkit/flows@4.0.0-alpha.0 @codeinkit/flows-hoa@0.1.0-alpha.0 --save-exact` in
+1. `npm i @codeinkit/flows@4.0.0-alpha.1 @codeinkit/flows-hoa@0.2.0-alpha.1 --save-exact` in
    `server/`. Node 16 or newer is required by flows v4 (this repo already needs 22).
 2. Add the `@infra/*` and `@lib/*` aliases to `tsconfig.json` `paths` (prefixed aliases only).
 3. Move I/O modules into `src/infra/`, build them into `buildPorts()`, and switch `index.ts` to
@@ -49,3 +49,29 @@ New: `@infra/*` and `@lib/*` aliases, `.skuld/rules.json`, `server/jest.config.j
 
 **Gotcha:** if you keep `new HttpTrigger(flows, unsafe, …)` with a populated `unsafe`, the first
 request fails with `unsafe key "x" collides with a port`. Pass `{}`.
+
+## Client: from the phase 4 layout to the UI ratchet (phase 5)
+
+For a project that was forked while the client still had its own route scoping and `lib/apiClient`.
+
+| Before | Now |
+|---|---|
+| `@codeinkit/dom-trigger@0.1.0-alpha.0`, `@codeinkit/flows-hoa@0.2.0-alpha.0` | `0.2.0-alpha.0` and `0.2.0-alpha.1`, exact pins |
+| Holder counting and `toFlowId` in `src/triggers/dom.ts`, `runtime.scope(prefix)` | `trigger.registerModules(modules, { registerFlows: true, scoped })` and `trigger.scope(prefix)` from dom-trigger; `<FlowScope>` is unchanged for pages |
+| `src/lib/apiClient.ts`, `src/lib/queryClient.ts` | `src/infra/apiClient.ts`, `src/infra/queryClient.ts` |
+| `isMobile`, `getApiBaseUrl`, `config` in `src/lib/config.ts` | `src/infra/env.ts` (`lib/config.ts` keeps the language constants) |
+| `readStorage`, `writeStorage`, `clearAppStorage` in `src/lib/storageKeys.ts` | `src/infra/appStorage.ts` (`lib/storageKeys.ts` keeps the keys) |
+| `components/organisms/AppInitializer.tsx` | `providers/AppInitializer.tsx` |
+| Colours as HSL variables in `src/index.css`, `darkMode: ['class']` | `src/tokens/tokens.json` → `npm run tokens`; dark mode by `data-theme` / `prefers-color-scheme`; `next-themes` with `attribute="data-theme"` |
+| `text-destructive` for error text | `text-norn-error-text` (`destructive` is the fill) |
+| `export type UiEvents = { … }` in `events.gen.ts` | `export interface UiEvents { … }` (regenerate with `npm run events`) |
+| Server: `isIdempotencyError`, `IDEMPOTENCY_STATUS` in `lib/idempotency.ts`, `withFallback(withIdempotency(…))` | flows-hoa's `isIdempotencyError`; `withIdempotencyResponse(withIdempotency(…))` answers with the error's own `status` and `description` |
+
+Steps:
+
+1. Bump the three pins, move the files of the table, fix the imports (`npm run typecheck` lists them).
+2. Copy `client/scripts/uiLayers.mjs`, `client/tests/architecture.test.ts`,
+   `client/tests/support/uiCheck.ts` and the `eslintLayerConfigs()` block of `client/eslint.config.js`.
+3. Run `npm test`. Fix what you can; put the rest in `client/tests/architecture.baseline.json`, one
+   entry per rule and file with a `reason`. From then on the baseline only goes down.
+4. Add stories for the components UI-008 lists (`client/src/storybook/` has the decorators and fakes).
