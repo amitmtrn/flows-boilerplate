@@ -10,14 +10,18 @@
  *      path (`note/create_note`).
  *   4. Start background triggers (the interval sweep).
  *   5. Register HTTP routes and listen. http-trigger prefixes every route with /api/ and falls
- *      back to static/index.html for unmatched GETs, so the SPA and the API share one origin.
+ *      back to index.html for unmatched GETs, so the SPA and the API share one origin. The folder
+ *      it serves is the built SPA (`spa/`, copied next to the compiled server by the root
+ *      `npm run build`) when there is one, and the committed placeholder (`static/`) otherwise.
  */
+import fs from 'node:fs';
 import path from 'node:path';
 import { Flows, SupportedHooks } from '@codeinkit/flows';
 import HttpTrigger from '@codeinkit/http-trigger';
 import { bootPorts } from '@infra/boot';
 import { logger } from '@infra/logger';
 import { disconnectMongo } from '@infra/mongo';
+import { pickStaticRoot } from '@lib/staticRoot';
 import { startArchiveSweep } from './src/triggers/interval';
 
 (async () => {
@@ -94,12 +98,18 @@ import { startArchiveSweep } from './src/triggers/interval';
     // `unsafe key "x" collides with a port` when that scope contains a port key. Ports belong
     // only on `new Flows({ ports })`.
     // http-trigger 2.x takes an options object (the positional 1.x form is deprecated).
-    const httpTrigger = new HttpTrigger(flows, {}, { cors: corsOptions, staticPath: path.join(__dirname, 'static') });
+    // `spa/` exists only in a root `npm run build` (dist/spa); `static/` is the tracked placeholder,
+    // which no build writes to. In dev (`__dirname` = server/) there is no spa/, so the placeholder shows.
+    const staticPath = pickStaticRoot(
+        [path.join(__dirname, 'spa'), path.join(__dirname, 'static')],
+        (dir) => fs.existsSync(path.join(dir, 'index.html')),
+    );
+    const httpTrigger = new HttpTrigger(flows, {}, { cors: corsOptions, staticPath });
     await httpTrigger.registerFolder(flowsDir);
 
     const port = ports.config.port();
     httpTrigger.listen(port);
-    ports.log.info(`listening on :${port}`, { corsOrigins: corsOptions.origin });
+    ports.log.info(`listening on :${port}`, { corsOrigins: corsOptions.origin, staticPath });
 
     const shutdown = (signal: string) => {
         ports.log.info(`${signal} received, shutting down`);

@@ -33,12 +33,14 @@
   <main>
     <h1>The API is running. The client has not been built yet.</h1>
     <p>
-      This placeholder is what <code>server/static/</code> serves until the client build replaces it.
-      http-trigger falls back to <code>static/index.html</code> for any GET without a matching
-      <code>/api/</code> route, so this file also keeps unknown routes from hanging.
+      This placeholder in <code>server/static/</code> is what the server shows while there is no
+      client build. http-trigger falls back to <code>index.html</code> for any GET without a matching
+      <code>/api/</code> route, so this file also keeps unknown routes from hanging. No build writes
+      to this folder.
     </p>
     <p>
-      Build the client into this folder with <code>npm run build</code> from the repo root, or run
+      Build everything with <code>npm run build</code> from the repo root (the client lands in
+      <code>server/dist/spa</code>, which <code>npm start</code> serves instead of this page), or run
       both dev servers with <code>npm run dev</code> and use the client on
       <code>http://localhost:8080</code>.
     </p>

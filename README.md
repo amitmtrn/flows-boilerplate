@@ -39,7 +39,7 @@ Authenticated endpoints need the `FIREBASE_*` variables on both sides.
 | `npm run setup` | install both packages, seed `.env` files |
 | `npm run dev` | run server and client together, prefixed output |
 | `npm run dev:server` / `dev:client` | run just one |
-| `npm run build` | build the client into `server/static`, then compile the server |
+| `npm run build` | build the client (`client/dist`), compile the server (`server/dist`), copy the client to `server/dist/spa`; changes no tracked file |
 | `npm start` | run the production build — SPA and API on one origin, port 3000 |
 | `npm run lint` | eslint the client, including the layer boundaries (0 errors, 0 warnings) |
 | `npm test` | server tests (Jest, incl. the architecture self-scan) then client tests (Vitest, incl. the UI ratchet, every story and the contrast test); offline, no database |
@@ -76,7 +76,7 @@ flows-boilerplate/
 │   ├── src/types/        type-only
 │   ├── tests/            jest: actions, lib, infra, flows with fake ports, real HTTP on loopback, contracts check, architecture self-scan
 │   ├── docs/recipes.md   server-only recipes (add endpoint / action / port / model / HOA)
-│   └── static/           the client build lands here
+│   └── static/           placeholder page, served until a client build exists (in `dist/spa`)
 └── client/
     ├── ARCHITECTURE.md   UI flows, events, ports, scoping, layers, the UI ratchet, Storybook, tokens
     ├── src/components/{atoms,molecules,organisms,templates}   each with its *.stories.tsx

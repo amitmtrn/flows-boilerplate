@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite --mode development",
     "build": "vite build",
-    "build:prod": "vite build --emptyOutDir --outDir ../server/static --mode production",
+    "build:prod": "vite build --mode production",
     "build:dev": "vite build --mode development",
     "build:mobile:dev": "VITE_IS_MOBILE=true VITE_ENV=dev vite build",
     "build:mobile:prod": "VITE_IS_MOBILE=true VITE_ENV=prod vite build",

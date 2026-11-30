@@ -48,7 +48,8 @@ src/
 tests/                jest: actions, lib, infra (ports, the Account model), flows with fake ports,
                       real HTTP on loopback, architecture self-scan, contracts check
 docs/recipes.md       how to add an endpoint, schemas, action, port, model, HOA, trigger
-static/               SPA assets; the client build lands here
+static/               placeholder index.html, served while there is no client build (the root
+                      `npm run build` copies the client to dist/spa; nothing writes here)
 ```
 
 ## Endpoints

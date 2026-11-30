@@ -95,7 +95,7 @@ real hosts in `getApiBaseUrl()` in [src/infra/env.ts](./src/infra/env.ts), or se
 ## Production
 
 ```bash
-npm run build:prod    # emits into ../server/static
+npm run build:prod    # emits into dist/; the root `npm run build` copies it to ../server/dist/spa
 ```
 
 The server then serves the SPA and the API from one origin, so there is no CORS hop in production.
