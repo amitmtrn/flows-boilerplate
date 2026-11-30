@@ -13,7 +13,8 @@
   },
   "nav": {
     "notes": "Notes",
-    "archived": "Archived"
+    "archived": "Archived",
+    "bookings": "Bookings"
   },
   "notes": {
     "title": "Notes",
@@ -42,6 +43,37 @@
     "loadFailed": "Could not load notes",
     "saveFailed": "Could not save the note",
     "notFound": "Note not found"
+  },
+  "booking": {
+    "title": "Bookings",
+    "new": "New booking",
+    "yours": "Your bookings",
+    "dateLabel": "Date",
+    "guestsLabel": "Guests",
+    "noteLabel": "Note",
+    "notePlaceholder": "Anything we should know?",
+    "submit": "Book",
+    "submitting": "Booking…",
+    "confirm": "Confirm",
+    "confirming": "Confirming… {{progress}}%",
+    "guests_one": "{{count}} guest",
+    "guests_other": "{{count}} guests",
+    "empty": "No bookings yet",
+    "emptyDescription": "Pick a date to make your first booking.",
+    "loadFailed": "Could not load bookings",
+    "created": "Booking created",
+    "createFailed": "Could not create the booking. Nothing was saved.",
+    "confirmed": "Booking confirmed",
+    "confirmFailed": "Could not confirm the booking. Please try again.",
+    "status": {
+      "pending": "Saving…",
+      "held": "Held",
+      "confirmed": "Confirmed"
+    },
+    "errors": {
+      "pastDate": "Pick today or a later date.",
+      "invalid": "Check the date and the number of guests."
+    }
   },
   "common": {
     "retry": "Retry",

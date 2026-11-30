@@ -26,6 +26,7 @@ export function AppHeader() {
             <nav className="flex items-center gap-1">
               <NavLink to="/notes" end className={linkClass}>{t('nav.notes')}</NavLink>
               <NavLink to="/notes/archived" className={linkClass}>{t('nav.archived')}</NavLink>
+              <NavLink to="/bookings" className={linkClass}>{t('nav.bookings')}</NavLink>
             </nav>
           ) : null}
         </div>
