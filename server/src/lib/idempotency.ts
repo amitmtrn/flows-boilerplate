@@ -1,22 +1,19 @@
 import { HttpError } from '@lib/httpError';
 
-/** HTTP status of each error `withIdempotency` (@codeinkit/flows-hoa) throws, by its `code`. */
-export const IDEMPOTENCY_STATUS: Readonly<Record<string, number>> = {
-    EIDEMPOTENCY_KEY_REQUIRED: 400,
-    EIDEMPOTENCY_IN_PROGRESS: 409,
-    EIDEMPOTENCY_CONFLICT: 422,
-};
-
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
-export function isIdempotencyError(error: unknown): boolean {
-    const code = (error as { code?: unknown } | null)?.code;
-    return typeof code === 'string' && code in IDEMPOTENCY_STATUS;
-}
+/** The fields every `IdempotencyError` of @codeinkit/flows-hoa carries. */
+export interface IdempotencyFailure { status: number; code: string; description: string }
 
-/** The HttpError for an idempotency error code. The JSON body carries `code` for the client's ServerFlowError. */
-export function idempotencyHttpError(code: string, message: string): HttpError {
-    return new HttpError(IDEMPOTENCY_STATUS[code] ?? 500, message, { response: { result: message, code, success: false } });
+/**
+ * The HttpError for an error `withIdempotency` threw, built from the error's OWN `status`
+ * (400 / 409 / 422) and `description` (client-safe: no key, no scope). The JSON body carries
+ * `code` for the client's ServerFlowError. The error's `message` is never sent: it holds the key.
+ */
+export function idempotencyHttpError(error: IdempotencyFailure): HttpError {
+    return new HttpError(error.status, error.description, {
+        response: { result: error.description, code: error.code, success: false },
+    });
 }
 
 /** Idempotency keys are namespaced by account, so one client can never replay another one's result. */

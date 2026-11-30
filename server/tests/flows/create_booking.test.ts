@@ -67,9 +67,9 @@ describe('booking/create_booking', () => {
 });
 
 describe('booking/create_booking idempotency', () => {
-    it('wraps the write as withFallback(withIdempotency(createBooking))', () => {
+    it('wraps the write as withIdempotencyResponse(withIdempotency(createBooking))', () => {
         const step = (createBooking as Action[])[5]!;
-        expect(getHoaMeta(step)?.wrapper).toBe('withFallback');
+        expect(getHoaMeta(step)?.wrapper).toBe('withIdempotencyResponse');
         expect(getHoaMeta(getHoaMeta(step)!.inner[0])?.wrapper).toBe('withIdempotency');
     });
 
@@ -97,7 +97,11 @@ describe('booking/create_booking idempotency', () => {
         const error = await post({ ...VALID, guests: 5 }, 'key-1').catch((e) => e);
 
         expect(error).toMatchObject({ name: 'HttpError', status: 422 });
-        expect(error.response).toMatchObject({ code: 'EIDEMPOTENCY_CONFLICT', success: false });
+        expect(error.response).toEqual({
+            result: 'This Idempotency-Key was already used with a different request.', code: 'EIDEMPOTENCY_CONFLICT', success: false,
+        });
+        // The HOA's `message` holds the scope and the key: it never reaches the client.
+        expect(JSON.stringify(error.response)).not.toContain('key-1');
         expect(saved).toHaveLength(1);
     });
 

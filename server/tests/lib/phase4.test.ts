@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { toBookingResponse } from '@lib/booking';
-import { accountIdempotencyKey, idempotencyHttpError, isIdempotencyError } from '@lib/idempotency';
+import { IdempotencyConflictError, IdempotencyInProgressError, IdempotencyKeyRequiredError } from '@codeinkit/flows-hoa';
+import { accountIdempotencyKey, idempotencyHttpError } from '@lib/idempotency';
 import { isTerminalJobStatus, toJobResponse } from '@lib/job';
 import { formatSseComment, formatSseEvent, parseLastEventId } from '@lib/sse';
 import { parseInput, shapeOutput } from '@lib/validate';
@@ -45,16 +46,13 @@ describe('lib/validate', () => {
 });
 
 describe('lib/idempotency', () => {
-    it('recognises the HOA error codes only', () => {
-        expect(isIdempotencyError({ code: 'EIDEMPOTENCY_CONFLICT' })).toBe(true);
-        expect(isIdempotencyError({ code: 'ETIMEOUT' })).toBe(false);
-        expect(isIdempotencyError(null)).toBe(false);
-    });
-
-    it('maps a code to an HttpError with a JSON body that carries the code', () => {
-        expect(idempotencyHttpError('EIDEMPOTENCY_CONFLICT', 'm')).toMatchObject({ status: 422, response: { result: 'm', code: 'EIDEMPOTENCY_CONFLICT', success: false } });
-        expect(idempotencyHttpError('EIDEMPOTENCY_IN_PROGRESS', 'm').status).toBe(409);
-        expect(idempotencyHttpError('EIDEMPOTENCY_KEY_REQUIRED', 'm').status).toBe(400);
+    it('answers with the error\'s own status and description, in a JSON body that carries the code', () => {
+        const conflict = new IdempotencyConflictError('booking/create_booking', 'acc:key-1');
+        const error = idempotencyHttpError(conflict);
+        expect(error).toMatchObject({ name: 'HttpError', status: 422, response: { result: conflict.description, code: 'EIDEMPOTENCY_CONFLICT', success: false } });
+        expect(JSON.stringify(error.response)).not.toContain('key-1');
+        expect(idempotencyHttpError(new IdempotencyInProgressError('s', 'k')).status).toBe(409);
+        expect(idempotencyHttpError(new IdempotencyKeyRequiredError('s')).status).toBe(400);
     });
 
     it('namespaces the key by account; no key or no account means no idempotency', () => {

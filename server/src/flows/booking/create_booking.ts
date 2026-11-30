@@ -24,13 +24,13 @@
  */
 import { z } from 'zod';
 import { handleJson } from '@codeinkit/http-trigger/dist';
-import { withFallback, withIdempotency, withRetry, withTimeout } from '@codeinkit/flows-hoa';
+import { defineHoa, isIdempotencyError, withIdempotency, withRetry, withTimeout } from '@codeinkit/flows-hoa';
 import type { Action } from '@codeinkit/flows';
 import { getIP } from '@actions/ip/getIP';
 import { verifyAuthToken } from '@actions/auth/verifyAuthToken';
 import { getUser } from '@actions/account/getUser';
 import { DATE_PATTERN, MAX_GUESTS, MAX_NOTE_LENGTH, toBookingResponse } from '@lib/booking';
-import { IDEMPOTENCY_TTL_MS, accountIdempotencyKey, idempotencyHttpError, isIdempotencyError } from '@lib/idempotency';
+import { IDEMPOTENCY_TTL_MS, accountIdempotencyKey, idempotencyHttpError } from '@lib/idempotency';
 import { parseInput, shapeOutput } from '@lib/validate';
 import type { Unsafe } from '@infra/unsafe';
 import type { BookingResponse } from '@type/booking';
@@ -57,8 +57,10 @@ export const output = z.object({
 // The write is wrapped with `withIdempotency`: the first request with an Idempotency-Key claims
 // the key in the `idempotency` port (Mongo, 24 h TTL), runs createBooking and stores its result.
 // The same key + the same input replays that result without writing again; the same key with a
-// different input is a conflict. `withFallback` turns the HOA's errors into HttpErrors
-// (422 conflict, 409 still in progress); every other error passes through untouched.
+// different input is a conflict. The HOA throws an `IdempotencyError` that carries its own
+// `status` (422 conflict, 409 still in progress, 400 key required) and a client-safe
+// `description`; `withIdempotencyResponse` only gives it the JSON body the client reads `code`
+// from. Every other error passes through untouched.
 export default [
     getIP,
     handleJson,
@@ -70,15 +72,13 @@ export default [
     }),
     getUser,
     validateBookingInput,
-    withFallback(
+    withIdempotencyResponse(
         withIdempotency(createBooking as Action, {
             scope: 'booking/create_booking',
             key: accountIdempotencyKey,
             fingerprint: (data: any) => data.input,
             ttlMs: IDEMPOTENCY_TTL_MS,
         }),
-        rejectIdempotencyError,
-        { fallbackOn: isIdempotencyError },
     ),
     formatBooking,
 ];
@@ -107,8 +107,19 @@ async function createBooking(data: { input: BookingInput }, unsafe: Pick<Unsafe,
     return { booking: toBookingResponse(booking) };
 }
 
-function rejectIdempotencyError(data: { fallbackFrom?: { code: string; message: string } }): never {
-    throw idempotencyHttpError(data.fallbackFrom?.code ?? '', data.fallbackFrom?.message ?? 'idempotency error');
+/**
+ * Flow-local HOA. `withFallback` cannot do this: its fallback only sees `{ action, message, code }`,
+ * not the error's `status` and `description` (and `message` holds the idempotency key).
+ */
+function withIdempotencyResponse(action: Action): Action {
+    async function answerIdempotencyError(data: any, unsafe: any, ctx: any) {
+        try {
+            return await action(data, unsafe, ctx);
+        } catch (error) {
+            throw isIdempotencyError(error) ? idempotencyHttpError(error) : error;
+        }
+    }
+    return defineHoa(answerIdempotencyError as Action, { wrapper: 'withIdempotencyResponse', inner: [action] });
 }
 
 function formatBooking(data: { booking: BookingResponse }) {
