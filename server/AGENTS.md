@@ -16,7 +16,7 @@ Stack: `@codeinkit/flows` `4.0.0-alpha.1` (ports), `@codeinkit/flows-hoa` `0.2.0
 | `npm run dev` | ts-node with `.env` loaded, port 3000 |
 | `npm test` | offline unit tests + the architecture self-scan (no Mongo, no network) |
 | `npm run typecheck` | `tsc --noEmit` on `src/` and `index.ts` |
-| `npm run build` | compile to `dist/`, resolve path aliases, copy `static/` |
+| `npm run build` | compile to `dist/`, resolve path aliases, copy the placeholder `static/` to `dist/static` (the root `npm run build` adds the client as `dist/spa`) |
 | `npm start` | run the compiled build |
 | `npm run contracts` | regenerate `client/src/infra/contracts.gen.ts` from the flows' `triggers`, `input`, `output` |
 | `npm run contracts:check` | exit 1 when that file is stale (no write) |

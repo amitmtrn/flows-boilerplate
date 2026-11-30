@@ -8,9 +8,7 @@ coverage
 temp
 .DS_Store
 
-# Built client assets land here — see scripts/build.mjs.
-# index.html is tracked: http-trigger falls back to it for every unmatched GET, and without
-# a file there the request hangs instead of answering. The client build overwrites it.
-static/*
-!static/.gitkeep
-!static/index.html
+# The built client lands in dist/spa (see scripts/build.mjs), covered by `dist` above.
+# static/index.html is a tracked placeholder: http-trigger falls back to it for every unmatched
+# GET while there is no client build, and without a file there the request hangs. No build
+# writes to static/.

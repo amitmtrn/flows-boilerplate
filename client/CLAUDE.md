@@ -25,7 +25,7 @@ scoping, layers, the UI ratchet, Storybook, tokens). Recipes: [`../docs/recipes/
 |---|---|
 | `npm run dev` | Vite dev server on :8080 |
 | `npm run build` | build to `dist/` |
-| `npm run build:prod` | build into `../server/static` (what production serves) |
+| `npm run build:prod` | production build into `dist/` (the root `npm run build` copies it to `server/dist/spa`, what production serves) |
 | `npm run lint` | eslint, including the layer boundaries. Must stay at 0 errors, 0 warnings |
 | `npm run typecheck` | `tsc --noEmit` (app and tests) |
 | `npm test` | vitest: units, the UI ratchet, every story, event contract, contrast. Offline |

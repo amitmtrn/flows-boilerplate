@@ -4,7 +4,7 @@
  * `VITE_API_BASE_URL` wins when set. Otherwise the base URL is derived from where the app is
  * running, because the same bundle serves three very different contexts:
  *   • web dev      → the server on another port
- *   • web prod     → same origin (the client is built into server/static)
+ *   • web prod     → same origin (the server serves the client build from dist/spa)
  *   • native       → an absolute https host, since localhost means the device itself
  */
 

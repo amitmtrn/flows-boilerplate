@@ -268,9 +268,11 @@ which flows are registered.
   and puts `id` in `data.params`.
 - The initial `data` for an HTTP flow is `{ params, query, headers }`. **The body is not parsed**:
   add `handleJson` to the array to get `data.body`.
-- A GET or HEAD outside `/api` is answered from `static/` when a file matches, and falls back to
-  `static/index.html` otherwise (SPA routing). `static/index.html` is a committed placeholder; the
-  client build replaces it.
+- A GET or HEAD outside `/api` is answered from the static root when a file matches, and falls
+  back to its `index.html` otherwise (SPA routing). `index.ts` picks the static root with
+  `pickStaticRoot` (`@lib/staticRoot`): the built SPA in `spa/` when it has an `index.html`
+  (`dist/spa`, copied there by the root `npm run build`), else `static/`. `static/index.html` is a
+  committed placeholder and no build writes to it: a build never changes a tracked file.
 - Every other request without a route (any method under `/api`, a non-GET elsewhere) runs the
   `not-found` flow registered in `index.ts`: 404 `{ result: 'Not Found', success: false }`.
 
@@ -380,7 +382,7 @@ holds the scope and the idempotency key. **Never send an idempotency error's `me
 | Retry, timeout, fallback, guard, idempotency | HOAs from `@codeinkit/flows-hoa`, in the flow array |
 | Waiting (sleep) | `unsafe.clock.sleep` |
 | Maintenance scripts | repo-root `scripts/` (use `bootPorts()`) |
-| Static assets | `server/static/` |
+| Static assets | the client (`client/public/`); `server/static/` holds only the placeholder page |
 
 See [`docs/recipes.md`](docs/recipes.md) for step-by-step recipes, the repo-root
 [`docs/recipes/`](../docs/recipes/) for the recipes that span server and client, and the repo-root
