@@ -15,7 +15,7 @@ and nothing else. Actions are sealed: they value-import only `@lib/*`. Side effe
 frozen ports on `unsafe` (`new Flows({ ports })`). `lib/` is pure. Mutation only through declared
 `unsafe.state`. Retry, timeout, fallback, guard, idempotency are HOAs from `@codeinkit/flows-hoa` in
 the flow array. A flow may export zod `input` / `output`: they validate, shape the response and are
-the client contract. Slow work answers 202 with a job id; SSE flows return `{ httpSent: true }`.
+the client contract. A write a client may retry is wrapped with `withIdempotency`.
 `new HttpTrigger(flows, {}, …)`: the unsafe given to HttpTrigger must be `{}`.
 
 Client in one paragraph: components sit in atomic layers (`atoms ← molecules ← organisms ←
@@ -24,7 +24,8 @@ templates ← pages`) and imports point down only. Components emit, flows act: a
 port on `unsafe` (`store`, `cache`, `server`, `dom`, …). No `fetch`, `infra/*` or API client in a
 component; no `document`, `window`, storage, `fetch` or React in `actions/`, `lib/`, `flows/`.
 Every atom, molecule and organism has a story. Colours are design tokens (`src/tokens/tokens.json`):
-no hex, no inline `style`.
+no hex, no inline `style`. The reference example on both sides is the notes feature:
+`client/src/flows/note/submit_note.ts` calls `server/src/flows/note/create_note.ts`.
 
 ## Before you finish
 

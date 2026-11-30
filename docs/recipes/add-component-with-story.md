@@ -34,13 +34,13 @@ import { cn } from '@/lib/utils';
 
 interface StatusChipProps {
   label: string;
-  tone: 'added' | 'changed' | 'error';
+  tone: 'neutral' | 'accent' | 'danger';
 }
 
 const tones = {
-  added: 'bg-norn-added-tint text-norn-added-text',
-  changed: 'bg-norn-changed-tint text-norn-changed-text',
-  error: 'bg-norn-error-tint text-norn-error-text',
+  neutral: 'bg-secondary text-secondary-foreground',
+  accent: 'bg-primary text-primary-foreground',
+  danger: 'bg-destructive text-destructive-foreground',
 } as const;
 
 /** Molecule: presentational. The label arrives translated. */
@@ -50,7 +50,8 @@ export function StatusChip({ label, tone }: StatusChipProps) {
 ```
 
 - Named export, PascalCase file, `@/` imports, Tailwind + `cn()`.
-- Colours are token classes only. `*-text` shades for text, `-tint` for soft backgrounds.
+- Colours are token classes only, by their shadcn names (`bg-primary`, `text-muted-foreground`).
+  Pair a fill with its own `-foreground`: those pairs are contrast-tested.
 - Every user-visible string is an i18n key (`en.json` and `he.json`) or arrives as a prop.
 - RTL: logical utilities (`ms-`, `pe-`, `text-start`).
 
@@ -64,15 +65,15 @@ import { StatusChip } from '@/components/molecules/StatusChip';
 const meta = {
   title: 'Molecules/StatusChip',
   component: StatusChip,
-  args: { label: 'Confirmed', tone: 'added' },
+  args: { label: 'Draft', tone: 'neutral' },
 } satisfies Meta<typeof StatusChip>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Added: Story = {};
-export const Changed: Story = { args: { tone: 'changed', label: 'Held' } };
-export const Error: Story = { args: { tone: 'error', label: 'Failed' } };
+export const Neutral: Story = {};
+export const Accent: Story = { args: { tone: 'accent', label: 'New' } };
+export const Danger: Story = { args: { tone: 'danger', label: 'Failed' } };
 ```
 
 A component in atoms, molecules or organisms without a story fails `npm test` (UI-008).
@@ -81,15 +82,23 @@ For an **organism**, the global decorators give it a fresh store, a QueryClient,
 auth session and i18n. Describe its world in `parameters.app`, and assert what it emits:
 
 ```tsx
-export const Default: Story = {
+// NoteList.stories.tsx: the organism's world
+export const WithPendingNote: Story = {
   parameters: { app: {
-    route: '/bookings',
-    api: { 'GET bookings': [booking()] },                       // the in-memory server (src/storybook/fakeApi.ts)
-    store: [flowStatusChanged({ event: 'booking.confirm', flowId: 'booking/confirm_booking', runId: 'r1', status: 'running', error: null })],
+    route: '/notes',
+    api: { 'GET notes': [note()] },                             // the in-memory server (src/storybook/fakeApi.ts)
+    store: [pendingAdded({ tempId: 'key-1', id: null, title: 'Being saved', tags: [] })],
   } },
+};
+
+// NoteForm.stories.tsx: what the organism emits
+export const New: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Confirm' }));
-    await expect(capturedFlowEvents(canvasElement)).toEqual([{ name: 'booking.confirm', detail: { id: 'b1' } }]);
+    await userEvent.type(canvas.getByLabelText('Title'), 'Groceries');
+    await userEvent.click(canvas.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(capturedFlowEvents(canvasElement)).toEqual([
+      { name: 'note.submit', detail: { title: 'Groceries', body: '', tags: [] } },
+    ]));
   },
 };
 ```
@@ -101,7 +110,7 @@ export const Default: Story = {
 ## 5. Look at it and check
 
 ```bash
-npm --prefix client run storybook          # http://localhost:6006, switch theme and language in the toolbar
+npm --prefix client run storybook          # http://localhost:6006, switch the language in the toolbar
 npm --prefix client run lint
 npm --prefix client test                   # runs the story (and its play function) in jsdom, and the UI ratchet
 npm --prefix client run build-storybook

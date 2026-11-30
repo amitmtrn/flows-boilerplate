@@ -14,7 +14,8 @@ scoping, layers, the UI ratchet, Storybook, tokens). Recipes: [`../docs/recipes/
   `src/hooks/`; writes with steps are a UI flow.
 - **Flows code is browser-free**: no `document`, `window`, storage, `fetch` or React in
   `actions/`, `lib/`, `flows/`.
-- **Tokens only**: no hex colours, no inline `style`. Colours come from `src/tokens/tokens.json`.
+- **Tokens only**: no hex colours, no inline `style`. Colours come from `src/tokens/tokens.json`
+  (a neutral set, one light theme: replace the values with your brand, `npm run tokens`).
 - **Conventions**: absolute `@/` imports, no barrel files, named exports (except pages),
   Tailwind + `cn()`, i18n for every string, logical properties for RTL.
 
@@ -49,8 +50,8 @@ src/
   infra/            ports, authFetch, apiClient, queryClient, env, appStorage, contracts.gen.ts
   triggers/         dom.ts (the dom trigger), FlowScope.tsx
   events/           events.gen.ts (generated), the typed emitter
-  hooks/            useEmit, useFlowStatus, useFlowEvent, useAuth, useNotes, useBookings
-  lib/              pure: booking, flowErrors, isTransient, queryKeys, storageKeys, config, utils
+  hooks/            useEmit, useFlowStatus, useFlowEvent, useAuth, useNotes
+  lib/              pure: note, flowErrors, isTransient, serverFlowError, queryKeys, storageKeys, config, utils
   store/            Redux Toolkit slices + typed hooks
   tokens/           tokens.json + generated css / tailwind extension
   storybook/        decorators, fakeApi, fixtures
@@ -63,12 +64,14 @@ tests/              architecture.test.ts (+ baseline), stories/, tokens/, flows/
 
 ## Gotchas
 
-- `src/types/booking.ts` IS the server contract (from `contracts.gen.ts`); the other `src/types/*`
-  mirror the server's `*Response` interfaces by hand. Change one, change the other.
+- `src/types/note.ts` takes `Note` from the server contract (`contracts.gen.ts`); `account.ts`
+  mirrors the server's `AccountResponse` by hand. Change one, change the other.
 - Dates arrive as ISO **strings**, not `Date` — the server JSON-serializes everything.
 - Capacitor plugins must be `await import(...)`ed inside an `isMobile()` guard, so web builds never
   pull native shims in.
 - `getApiBaseUrl()` (`src/infra/env.ts`) returns an absolute host on native (localhost means the
   device there) and an origin-relative `/api` on production web.
 - The dom trigger is started once in `main.tsx`, outside React. Do not start it in a component.
+- The reference UI flow is `src/flows/note/submit_note.ts`; its scope (`note/`) is held by the
+  layout route `pages/NotesSection.tsx`, because the flow navigates while it runs.
 - In stories and story tests `@/infra/apiClient` is replaced by `src/storybook/fakeApi.ts`.

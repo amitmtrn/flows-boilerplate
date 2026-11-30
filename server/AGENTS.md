@@ -38,18 +38,16 @@ If you changed a flow's `triggers`, `input` or `output`: run `npm run contracts`
 7. Retry, timeout, fallback, guard, idempotency around a step? → a **HOA** in the flow array.
 8. The shape of a request or a response? → `export const input` / `export const output` (zod) in
    the **flow file**.
-9. Work that takes longer than a request should? → a **job**: queue it through `unsafe.jobs`, answer
-   202, do the work in a flow without `triggers` that the job worker runs.
 
 ## Non-negotiables
 
 1. **Actions are sealed.** An action value-imports only `@lib/*`. No npm packages, no `node:*`, no
    `@infra/*`, no other action. `import type` from anywhere is fine.
 2. **I/O only through ports.** Use `unsafe.models`, `unsafe.firebase`, `unsafe.log`, `unsafe.clock`,
-   `unsafe.ids`, `unsafe.config`, `unsafe.db`, `unsafe.jobs` (`unsafe.idempotency` is read by
+   `unsafe.ids`, `unsafe.config`, `unsafe.db` (`unsafe.idempotency` is read by
    `withIdempotency`, not by your code). Never `process.env`, `Date.now()`, `new Date()` (no
    argument), `Math.random()`, `setTimeout` or `setInterval` in `actions/`, `lib/` or flows: time and
-   timers are `unsafe.clock` (`now`, `date`, `sleep`, `every`). Declare the smallest
+   waiting come from `unsafe.clock` (`now`, `date`, `sleep`). Declare the smallest
    `Pick<Unsafe, ...>` for the second parameter.
 3. **Never write to a port**, or below it. Ports are frozen.
 4. **`lib/` is pure.** No I/O, no clock, no randomness, no env, no module-level mutable state, no
@@ -75,25 +73,18 @@ If you changed a flow's `triggers`, `input` or `output`: run `npm run contracts`
     them.
 17. **Never import a model class.** Reach models through `unsafe.models`.
 18. **A flow file exports `triggers`, `input`, `output` and `default`, nothing else.** `input` and
-    `output` are zod schemas. Validate with `parseInput(input, …)` and shape the result with
+    `output` are zod schemas. `input` is ONE object: the route parameters plus the body (see
+    `note/update_note`). Validate with `parseInput(input, …)` and shape the result with
     `shapeOutput(output, …)` (both from `@lib/validate`). Flows may import `zod`; `lib/` and actions
     may not.
 19. **Regenerate the contracts.** When a schema or a trigger changes, run `npm run contracts` and
     commit `client/src/infra/contracts.gen.ts`. `npm run contracts:check` must pass. Never edit the
     generated file by hand.
-20. **A write a client may repeat is wrapped with `withIdempotency`** (see `booking/create_booking`):
+20. **A write a client may repeat is wrapped with `withIdempotency`** (see `note/create_note`):
     key from `accountIdempotencyKey` (namespaced per account), an explicit `scope`, and the wrapped
     action returns only what may be stored (no headers). Answer idempotency errors with
     `idempotencyHttpError` (the error's own `status`, `description` and `code`); never send the
     error's `message`, it holds the key. With a retry: `withRetry(withIdempotency(x), { idempotent: 'via-key' })`.
-21. **Long-running work = 202 + job. Never block the request.** Queue with `unsafe.jobs`
-    (`findActive` first, then `create`), answer `status: 202` with the `jobId`, and do the work in a
-    flow listed in `JOB_FLOWS` (`src/triggers/jobs.ts`). The job store is in memory: one process
-    only, a restart loses jobs.
-22. **A flow that streams (SSE) writes through `unsafe.res` in its terminal action and returns
-    `{ httpSent: true }`** (see `jobs/job_events`). Auth and ownership steps come before it, so
-    errors are still normal JSON answers. Wire format comes from `@lib/sse`; the heartbeat uses
-    `unsafe.clock.every`.
 
 ## Flow skeleton
 
@@ -108,23 +99,28 @@ If you changed a flow's `triggers`, `input` or `output`: run `npm run contracts`
  * ║    • handleJson            parse the request body onto data.body         ║
  * ║    • verifyAuthToken       token → data.firebaseUser (retry + timeout)   ║
  * ║    • getUser               find-or-create → unsafe.state.account         ║
+ * ║    • validateNoteInput     body → data.input via the `input` schema      ║
  * ║    • createNote            persist the document                          ║
- * ║    • formatNote            shape the response envelope                   ║
+ * ║    • formatNote            201, shaped by the `output` schema            ║
  * ║                                                                          ║
  * ║  STATE (unsafe.state):                                                   ║
  * ║    • account      written by getUser                                     ║
  * ╚══════════════════════════════════════════════════════════════════════════╝
  */
+import { z } from 'zod';
 import { handleJson } from '@codeinkit/http-trigger/dist';
 import { withRetry, withTimeout } from '@codeinkit/flows-hoa';
 import type { Action } from '@codeinkit/flows';
 import { getIP } from '@actions/ip/getIP';
 import { verifyAuthToken } from '@actions/auth/verifyAuthToken';
 import { getUser } from '@actions/account/getUser';
-import { toNoteResponse } from '@lib/noteResponse';
+import { MAX_TITLE_LENGTH, toNoteResponse } from '@lib/noteResponse';
+import { parseInput, shapeOutput } from '@lib/validate';
 import type { Unsafe } from '@infra/unsafe';
 
 export const triggers = [{ type: 'http', method: 'POST', path: 'notes' }];
+export const input = z.object({ title: z.string().trim().min(1, 'is required').max(MAX_TITLE_LENGTH) });
+export const output = z.object({ _id: z.string(), title: z.string() /* … */ });
 export default [
     getIP,
     handleJson,
@@ -132,30 +128,35 @@ export default [
         maxAttempts: 2, idempotent: true, backoffMs: 100, retryOn: (e: any) => e?.code === 'ETIMEOUT',
     }),
     getUser,
+    validateNoteInput,
     createNote,
     formatNote,
 ];
 
+function validateNoteInput(data: { body?: unknown }) {
+    return { ...data, input: parseInput(input, data.body) };   // throws HttpError(400)
+}
 async function createNote(data: { input: { title: string } }, unsafe: Pick<Unsafe, 'models' | 'state'>) {
     const note = new unsafe.models.Note({ accountId: unsafe.state.account!._id, title: data.input.title });
     await note.save();
     return { ...data, note: toNoteResponse(note) };
 }
-// formatNote (the terminal step) is omitted here: see the reference flow below.
+function formatNote(data: { note: unknown }) {
+    return { status: 201, response: { result: shapeOutput(output, data.note), success: true } };
+}
 ```
 
 **Reference implementation**: [`src/flows/note/create_note.ts`](src/flows/note/create_note.ts).
-Copy its shape rather than inventing a new one. More recipes: [`docs/recipes.md`](docs/recipes.md).
+It also wraps `createNote` with `withIdempotency`. Copy its shape rather than inventing a new one.
+More recipes: [`docs/recipes.md`](docs/recipes.md).
 
 ## Response conventions
 
 ```typescript
 { response: { result: <payload>, success: true } }              // 200
 { status: 201, response: { result: <payload>, success: true } } // created
-throw new HttpError(400, 'title is required')                    // client error
+throw new HttpError(400, 'title: is required')                   // client error (parseInput does this)
 throw new HttpError(404, 'note not found')                       // also "not yours"
-{ status: 202, response: { result: { jobId }, success: true } } // accepted: a job was queued
-{ httpSent: true }                                               // the action wrote the response (SSE)
 ```
 
 A thrown `HttpError` is answered with its status and its description as a JSON string. An
@@ -166,8 +167,7 @@ idempotency error is answered as `{ result: <description>, code, success: false 
 
 `npm test` runs `tests/architecture.test.ts`, which scans every file under `src/` (ARCH-001…008)
 and fails with `file:line` messages, and `tests/contracts.test.ts`, which fails when
-`client/src/infra/contracts.gen.ts` is stale. `.skuld/rules.json` (`tier: strict`) makes Skuld apply its full
-FLOW-001…016 checker to this repo. Fix the code, not the test. If a rule must change, change it in
+`client/src/infra/contracts.gen.ts` is stale. Fix the code, not the test. If a rule must change, change it in
 `ARCHITECTURE.md` (and `.cursorrules`) and in `tests/support/archCheck.ts` together, on purpose.
 
 ## Secrets

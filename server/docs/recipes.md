@@ -1,7 +1,6 @@
 # Recipes
 
-Recipes that span server and client (a typed endpoint with its UI flow, a job with its progress
-UI) are in the repo-root [`docs/recipes/`](../../docs/recipes/). This file is the server side only.
+Recipes that span server and client (a typed endpoint with its UI flow) are in the repo-root [`docs/recipes/`](../../docs/recipes/). This file is the server side only.
 
 Step-by-step recipes for the common changes. Rules live in [ARCHITECTURE.md](../ARCHITECTURE.md);
 agents start with [AGENTS.md](../AGENTS.md). After any recipe run `npm test`, `npm run typecheck`
@@ -23,40 +22,54 @@ No route table to update: `registerFolder` discovers the file at boot.
 
 ## Add a flow with `input` / `output` and regenerate the contracts
 
-Model: `src/flows/booking/create_booking.ts`.
+Models: `src/flows/note/create_note.ts` (body only) and `src/flows/note/update_note.ts` (route
+parameter plus body). The snippets are from those files.
 
 1. Export the schemas after `triggers`. Flows may import `zod`; keep shared limits as constants in
-   `src/lib/`.
+   `src/lib/` (`MAX_TITLE_LENGTH` in `lib/noteResponse.ts`).
 
    ```ts
    import { z } from 'zod';
    import { parseInput, shapeOutput } from '@lib/validate';
 
-   export const triggers = [{ type: 'http', method: 'POST', path: 'tables' }];
-   export const input = z.object({ seats: z.number().int().min(1), label: z.string().trim().max(40) });
-   export const output = z.object({ _id: z.string(), seats: z.number(), label: z.string() });
+   export const triggers = [{ type: 'http', method: 'POST', path: 'notes' }];
+   export const input = z.object({
+       title: z.string().trim().min(1, 'is required').max(MAX_TITLE_LENGTH, `must be at most ${MAX_TITLE_LENGTH} characters`),
+       body: z.string().max(MAX_BODY_LENGTH, `must be at most ${MAX_BODY_LENGTH} characters`).optional(),
+   });
+   export const output = z.object({ _id: z.string(), title: z.string(), body: z.string() /* … */ });
    ```
 
+   Write each zod message without the field name: `parseInput` answers `<field>: <message>`
+   (`title: is required`).
+
 2. Validate in a flow-local step, after `handleJson` (and after auth, so an anonymous request gets
-   401 before 400). Use `data.params` or `data.query` instead of `data.body` for a GET.
+   401 before 400).
 
    ```ts
-   function validateTableInput(data: { body?: unknown }) {
+   function validateNoteInput(data: { body?: unknown }) {
        return { ...data, input: parseInput(input, data.body) };   // throws HttpError(400)
    }
+   ```
+
+   `input` is ONE object. When the route has a parameter, declare it in `input` next to the body
+   fields and parse both together, as `update_note` does (`PUT /api/notes/:id`):
+
+   ```ts
+   const { id: _id, ...updates } = parseInput(input, { ...data.body, id: data.params?.id });
    ```
 
 3. Shape the result in the terminal step. Unknown keys are dropped; a mismatch throws (500).
 
    ```ts
-   function formatTable(data: { table: TableResponse }) {
-       return { status: 201, response: { result: shapeOutput(output, data.table), success: true } };
+   function formatNote(data: { note: NoteResponse }) {
+       return { status: 201, response: { result: shapeOutput(output, data.note), success: true } };
    }
    ```
 
 4. List both steps in the FLOW MAP `ACTIONS:` block, in array order.
 5. Run `npm run contracts` (here or at the repo root). It rewrites
-   `client/src/infra/contracts.gen.ts` with the flow id (`table/create_table`), method, path and
+   `client/src/infra/contracts.gen.ts` with the flow id (`note/create_note`), method, path and
    the types of `input` / `output`. Commit that file. Do not edit it by hand.
 6. `npm run contracts:check` and `npm test` must pass: both fail when the generated file is stale.
 
@@ -66,14 +79,14 @@ both files. The codegen throws for a zod type it cannot print instead of emittin
 
 ## Make a write idempotent
 
-Model: `createBooking` in `src/flows/booking/create_booking.ts`.
+Model: `createNote` in `src/flows/note/create_note.ts`.
 
 1. Wrap the write in the flow array. Give an explicit `scope` (the flow id) and the per-account key:
 
    ```ts
    withIdempotencyResponse(
-       withIdempotency(createTable as Action, {
-           scope: 'table/create_table',
+       withIdempotency(createNote as Action, {
+           scope: 'note/create_note',
            key: accountIdempotencyKey,            // '<accountId>:<Idempotency-Key header>'
            fingerprint: (data: any) => data.input,
            ttlMs: IDEMPOTENCY_TTL_MS,
@@ -81,76 +94,15 @@ Model: `createBooking` in `src/flows/booking/create_booking.ts`.
    ),
    ```
 
-2. Make the wrapped action return only what may be stored for 24 h: `return { table }`, not
-   `{ ...data, table }` (`data.headers` holds the bearer token).
-3. Copy `withIdempotencyResponse` from `create_booking.ts` into your flow file. It turns an
+2. Make the wrapped action return only what may be stored for 24 h: `return { note }`, not
+   `{ ...data, note }` (`data.headers` holds the bearer token).
+3. Copy `withIdempotencyResponse` from `create_note.ts` into your flow file. It turns an
    `IdempotencyError` into `idempotencyHttpError(error)`: the error's own status (409 / 422), its
    `description`, and a JSON body with `code`. Do not use `withFallback` for this, and never send
    the error's `message`.
 4. With a retry around it: `withRetry(withIdempotency(…), { maxAttempts: 3, idempotent: 'via-key', retryOn })`.
-5. The FLOW MAP bullet is the inner action name (`createTable`).
-
-## Add a long-running job with SSE progress
-
-Model: `booking/confirm_booking` (queue), `booking/run_confirm_job` (work), `triggers/jobs.ts`
-(worker). The two follow-up endpoints already exist and work for every job type:
-`GET /api/jobs/:id` and `GET /api/jobs/:id/events`.
-
-1. **Queue flow** (`src/flows/report/build_report.ts`, `POST /api/reports/:id/build`): auth, load
-   the owned resource (404 when not owned), then queue and answer 202.
-
-   ```ts
-   const BUILD_JOB = 'report.build';
-
-   async function queueBuildJob(data: { reportId: string; account: { _id: string } }, unsafe: Pick<Unsafe, 'jobs'>) {
-       const payload = { reportId: data.reportId };
-       const job = await unsafe.jobs.findActive(BUILD_JOB, data.account._id, payload)   // reuse the running one
-           ?? await unsafe.jobs.create({ type: BUILD_JOB, accountId: data.account._id, payload });
-       return { ...data, jobId: job.id };
-   }
-
-   function formatAccepted(data: { jobId: string }) {
-       return { status: 202, response: { result: shapeOutput(output, { jobId: data.jobId }), success: true } };
-   }
-   ```
-
-   Export `output = z.object({ jobId: z.string() })` and regenerate the contracts.
-
-2. **Work flow** (`src/flows/report/run_build_job.ts`): no `triggers` export. It receives
-   `{ ...payload, jobId, accountId }`. Report through the port; every `update` becomes one event.
-
-   ```ts
-   export default [startJob, buildReport, completeJob];
-
-   async function startJob(data: BuildJobData, unsafe: Pick<Unsafe, 'jobs'>) {
-       await unsafe.jobs.update(data.jobId, { status: 'running', progress: 0 });
-       return data;
-   }
-   // inside the work: await unsafe.jobs.update(data.jobId, { progress: 40 });
-   async function completeJob(data: BuildJobData, unsafe: Pick<Unsafe, 'jobs'>) {
-       await unsafe.jobs.update(data.jobId, { status: 'done', progress: 100, result: { reportId: data.reportId } });
-       return data;
-   }
-   ```
-
-   Do not catch errors to mark the job failed: when a step throws, the worker sets `failed` with a
-   fixed message. Scope every write by `accountId`. Wait with `unsafe.clock.sleep`, never
-   `setTimeout`.
-
-3. **Register the job type** in `JOB_FLOWS` in `src/triggers/jobs.ts`:
-   `'report.build': 'report/run_build_job'`. A type with no entry is logged and never runs.
-4. **Progress needs no new code.** The client opens `GET /api/jobs/<jobId>/events` and receives
-   `progress` events, then `done` or `failed`; it reconnects with `Last-Event-ID`. A client that
-   cannot stream polls `GET /api/jobs/<jobId>`.
-5. **A new SSE endpoint** (only when the job stream does not fit): copy `streamJobEvents` from
-   `src/flows/jobs/job_events.ts`. Keep auth and ownership steps before it, write the headers and a
-   first comment at once (`SSE_HEADERS`, `formatSseComment`), send a heartbeat with
-   `unsafe.clock.every(unsafe.config.sseHeartbeatMs(), …)`, give every event an `id`, clean up on
-   `res.on('close')`, and return `{ httpSent: true }`.
-6. Test with fakes: `tests/flows/confirm_booking.test.ts` and `tests/flows/job_events.test.ts`.
-
-Limit: the job store is in memory. One process only; a restart loses jobs. The shared store for
-several instances is not chosen yet (ARCHITECTURE.md, section 9.2).
+5. The FLOW MAP bullet is the inner action name (`createNote`).
+6. Test with fakes: `tests/flows/create_note.test.ts` (replay, 422, 409, no key, failed write).
 
 ## Add a reusable action
 
@@ -217,8 +169,6 @@ section 6 of ARCHITECTURE.md for the ordering rules.
 3. Keep a re-entrancy guard in a closure variable, not module state.
 4. Start it from `index.ts` after `registerFolder`.
 
-A trigger that reacts to queued work instead of a timer is `src/triggers/jobs.ts`.
-
 ## Add or change a script (seed, migrate)
 
 Scripts live in the repo-root `scripts/`, run through `scripts/run-in-server.mjs`, and boot with
@@ -235,5 +185,5 @@ await expect(loadOwnedNote({ params: { id: 'n1' } }, unsafe)).rejects.toMatchObj
 
 Tests under `tests/actions/` pass plain fakes for the ports an action declares. Flow-level tests
 (`tests/boot/flows-v4.test.ts`, `tests/flows/*.test.ts`) build `new Flows({ ports })` with fake
-ports (`tests/support/fakes.ts`) and execute the real flow arrays. `tests/boot/http-sse.test.ts`
-runs them over real HTTP with `HttpTrigger`. Nothing here needs a database.
+ports (`tests/support/fakes.ts`) and execute the real flow arrays. `tests/boot/http.test.ts`
+runs them over real HTTP on loopback with `HttpTrigger`. Nothing here needs a database.

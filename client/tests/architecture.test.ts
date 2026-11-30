@@ -178,7 +178,7 @@ describe('UI-003: no store, query or infra imports in atoms and molecules', () =
 describe('UI-004: no fetch, apiClient, infra/* or server.call in any component', () => {
   const cases: Array<[string, string]> = [
     ['fetch', "export const load = () => fetch('/api/notes');"],
-    ['EventSource', "export const load = () => new EventSource('/api/jobs/1/events');"],
+    ['EventSource', "export const load = () => new EventSource('/api/stream');"],
     ['apiClient', "import { api } from '@/infra/apiClient';\nexport const load = () => api.get('notes');"],
     ['infra/*', "import { buildPorts } from '@/infra/ports';\nexport const p = buildPorts;"],
     ['server.call', "export const run = (unsafe: any) => unsafe.server.call('note/create_note', {});"],

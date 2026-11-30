@@ -1,7 +1,7 @@
 # Client Architecture
 
-The client is a React app in which **everything that happens is a flow**. Components render and
-raise events; UI flows (the same engine as the server, [`@codeinkit/flows`](https://www.npmjs.com/package/@codeinkit/flows)
+The client is a React app in which **what happens is a flow**. Components render and raise events;
+UI flows (the same engine as the server, [`@codeinkit/flows`](https://www.npmjs.com/package/@codeinkit/flows)
 v4, browser entry `@codeinkit/flows/core`) react to those events, talk to the server through typed
 ports and update the store and the query cache.
 
@@ -15,20 +15,25 @@ Pinned versions (exact, see `package.json`): `@codeinkit/flows` `4.0.0-alpha.1`,
 
 ## 1. The model in one screen
 
+The notes feature is the worked example. Saving a note:
+
 ```
-BookingForm ── flows:booking.submit ──▶ document ──▶ DomTrigger ──▶ booking/submit_booking (UI flow)
- (organism, useEmit)                                  validates `detail`      │ unsafe.server.call('booking/create_booking')
-                                                      with the flow's `input` ▼
-        ▲                                                        POST /api/bookings (server flow)
-        │ useFlowStatus('booking.submit')                                     │
-        └──────────── store.flows ◀── onStatus ◀── DomTrigger ◀───────────────┘
+NoteForm ── flows:note.submit ──▶ document ──▶ DomTrigger ──▶ note/submit_note (UI flow)
+ (organism, useEmit)                           validates `detail`       │ unsafe.server.call('note/create_note')
+                                               with the flow's `input`  ▼
+     ▲                                                     POST /api/notes (server flow)
+     │ useFlowStatus('note.submit')                                     │
+     └──────────── store.flows ◀── onStatus ◀── DomTrigger ◀────────────┘
+                                                                        │ unsafe.dom.emit('note.created')
+                                                                        ▼
+                                              flows:note.created ──▶ note/reveal_note (UI flow)
 ```
 
 - A **component** knows an event name and its detail. It does not know which flow runs, and it
   never calls the server.
 - A **UI flow** is an array of **actions**, exactly as on the server. The array IS the pipeline.
 - A **UI action** is `(data, unsafe, ctx) => data`. Everything outside it (store, cache, server,
-  DOM, navigation, toasts, storage, clock) is a **port** on `unsafe`.
+  DOM, navigation, toasts, clock) is a **port** on `unsafe`.
 - The **dom trigger** decides WHEN a flow runs (a `flows:*` event reached the document) and writes
   each run's status to the store.
 - The server still does all auth and validation. A UI flow is UX only.
@@ -49,7 +54,7 @@ BookingForm ── flows:booking.submit ──▶ document ──▶ DomTrigger 
 | `triggers/` | `dom.ts` (start/stop the dom trigger, status → store) and `FlowScope.tsx`. | `infra/`, `store/`, `lib/` |
 | `events/` | `events.gen.ts` (generated event map) and the typed emitter. | `@codeinkit/dom-trigger` |
 | `hooks/` | `useEmit`, `useFlowEvent`, `useFlowStatus`, the TanStack Query hooks, `useAuth`. | `events/`, `store/`, `infra/apiClient`, `lib/`, `contexts/` |
-| `store/` | Redux Toolkit slices: `flows` (run status), `bookingUi`, `account`, `ui`. | `lib/` |
+| `store/` | Redux Toolkit slices: `flows` (run status), `noteUi`, `account`, `ui`. | `lib/` |
 | `tokens/` | `tokens.json` and the generated `tokens.gen.css`, `tailwind.gen.ts`. | nothing |
 | `storybook/` | Story support: decorators, the in-memory API fake, fixtures. | `store/`, `contexts/`, `i18n/`, never `infra/` |
 | `providers/`, `contexts/`, `config/`, `i18n/`, `types/` | Auth session, native setup, Firebase, translations, shared types. | |
@@ -59,35 +64,37 @@ names its ports: `import type { Unsafe } from '@/infra/unsafe'`.
 
 ## 3. UI flows (`src/flows/`)
 
-A flow file has the same shape as a server flow:
+A flow file has the same shape as a server flow. The reference is
+[`src/flows/note/submit_note.ts`](src/flows/note/submit_note.ts):
 
 ```ts
 /** FLOW MAP header: the event, concurrency, detail, and an ACTIONS list that matches the array. */
-export const triggers = [{ type: 'dom', event: 'booking.submit', concurrency: 'drop' }];
+export const triggers = [{ type: 'dom', event: 'note.submit', concurrency: 'drop' }];
 
 export const input = z.object({                       // validates event.detail at the trigger
-  date: z.string().regex(DATE_PATTERN),
-  guests: z.number().int().min(1).max(MAX_GUESTS),
-  note: z.string().max(MAX_NOTE_LENGTH).optional(),
+  id: z.string().min(1).optional(),                   // with an id: save that note; without: create
+  title: z.string().trim().min(1).max(MAX_TITLE_LENGTH),
+  body: z.string().max(MAX_BODY_LENGTH),
+  tags: z.array(z.string()),
 });
 
 export default [
-  validateBooking,
-  assignIdempotencyKey,
-  showPending,
+  prepareNote,                                        // tidy the detail onto data.note
+  assignIdempotencyKey,                               // one key for every attempt of this run
+  showPending,                                        // store: optimistic row / busy card
   withFallback(
-    withRetry(withTimeout(createBookingOnServer as Action, { ms: 8000 }), {
+    withRetry(withTimeout(saveNoteOnServer as Action, { ms: 8000 }), {
       maxAttempts: 3, idempotent: 'via-key', backoffMs: 1000, factor: 2, maxBackoffMs: 4000, jitter: false, retryOn: isTransient,
     }),
-    rollbackAndExplain as Action,
+    rollbackAndExplain as Action,                     // returns `$$: { done: true }`: the flow ends here
     { fallbackOn: isNotAbort },
   ),
-  showConfirmation,
-  announceCreated,
+  showSaved,                                          // cache, toast, back to the list
+  withGuard((data) => data.created === true, announceCreated as Action),   // emit flows:note.created
 ];
 ```
 
-- The file path is the flow id: `flows/booking/submit_booking.ts` → `booking/submit_booking`.
+- The file path is the flow id: `flows/note/submit_note.ts` → `note/submit_note`.
 - `main.tsx` registers every flow from `import.meta.glob('./flows/**/*.ts', { eager: true })`.
 - The first action receives `{ event, detail, runId, source: { flowId, route } }`. `detail` is the
   parsed output of `input`.
@@ -101,19 +108,23 @@ export default [
   `latest`, by leaving its route scope, and by `stop()`. Its status is `cancelled`, no fallback
   runs (`fallbackOn: isNotAbort`), and whatever it still returns is ignored. Pass `ctx.signal` to
   the server port so the request really stops.
+- **A fallback ends the flow with `$$: { done: true }`.** `rollbackAndExplain` takes the optimistic
+  state back, tells the user and returns it, so the success steps do not run. The run's status is
+  then `done`, not `error`: the failure was handled.
 - **HOAs in the array only.** `withRetry` needs `idempotent` and `retryOn` (`isTransient` from
-  `lib/`). Retry a write only behind an idempotency key (`idempotent: 'via-key'`).
-- Never put `init` in a flow's path segments unless it is the boot flow: the framework
-  concatenates flows whose name contains `init`.
+  `lib/`). Retry a write only behind an idempotency key (`idempotent: 'via-key'`): the server flow
+  `note/create_note` replays the stored result for a repeated key, so a retry never creates twice.
+- Never put `init` in a flow's path segments: the framework concatenates flows whose name contains
+  `init` into one boot flow.
 
 ## 4. UI actions (`src/actions/`)
 
-- One action per file, a named function declaration, a verb: `showPending`, `awaitServerJob`.
+- One action per file, a named function declaration, a verb: `showPending`, `saveNoteOnServer`.
 - It value-imports only `@/lib/*` and slice action creators from `@/store/slices/*`. No React, no
   `document`, `window`, `localStorage`, `sessionStorage`, `navigator`, `fetch` (rule UIF-001).
   That is why actions and flows run in plain Node in the tests.
 - It declares the smallest ports it uses: `unsafe: Pick<Unsafe, 'server' | 'store'>`.
-- It returns a new object: `return { ...data, booking }`.
+- It returns a new object: `return { ...data, saved }`.
 - User-visible text is an i18n KEY passed to `unsafe.toast.show(key)`, never a string.
 
 ## 5. Events
@@ -121,12 +132,12 @@ export default [
 Events are the contract between components and flows.
 
 - The DOM event type is `flows:` + the name. A name is `domain.verb`: lowercase segments separated
-  by dots (`booking.submit`, `app.boot`).
-- **Commands** are in the present tense and ask for something: `booking.submit`,
-  `booking.confirm`. Components emit commands.
-- **Facts** are in the past tense and say what happened: `booking.created`, `booking.confirmed`.
-  Flows announce facts through the `dom` port (`unsafe.dom.emit`); another flow may have a trigger
-  for a fact (`booking/reveal_booking`), and an organism may listen with `useFlowEvent`.
+  by dots (`note.submit`).
+- **Commands** are in the present tense and ask for something: `note.submit`. Components emit
+  commands.
+- **Facts** are in the past tense and say what happened: `note.created`. Flows announce facts
+  through the `dom` port (`unsafe.dom.emit`); another flow may have a trigger for a fact
+  (`note/reveal_note` focuses the new card), and an organism may listen with `useFlowEvent`.
 - **The event map is generated.** `npm run events` reads every flow's dom `triggers` and `input`
   and writes `src/events/events.gen.ts`: the `UiEvents` interface (name → detail), `uiEventFlows`
   (name → flow ids) and the `DocumentEventMap` augmentation (`DomEventMap<UiEvents>`).
@@ -135,9 +146,8 @@ Events are the contract between components and flows.
 
 | Who | How |
 |---|---|
-| organism | `const emit = useEmit(rootRef); emit('booking.submit', detail)`: dispatched on the organism's root element, bubbles to the document. Returns `true` when a flow handled it. |
-| flow (action) | `unsafe.dom.emit('booking.created', { id })`: dispatched on the document. |
-| boot | `emitOnDocument('app.boot', {})` in `main.tsx`. |
+| organism | `const emit = useEmit(rootRef); emit('note.submit', detail)`: dispatched on the organism's root element, bubbles to the document. Returns `true` when a flow handled it. |
+| flow (action) | `unsafe.dom.emit('note.created', { id })`: dispatched on the document. |
 | atom, molecule, template | Never. They raise callbacks; the organism above emits. |
 
 - An emitted event without a flow is an error (UI-005). A dom trigger nobody emits is a warning
@@ -153,21 +163,21 @@ contract is `infra/unsafe.ts` (types only).
 |---|---|---|
 | `store` | `dispatch(action)`, `select(selector)` | the Redux store |
 | `cache` | `invalidate(key)`, `set(key, value \| updater)` | the TanStack `QueryClient` |
-| `server` | `call(flowId, { input, idempotencyKey?, signal?, runId? })`, `watch(jobId, { signal?, onProgress? })` | `authFetch` + `contracts.gen.ts` |
+| `server` | `call(flowId, { input, idempotencyKey?, signal?, runId? })` | `authFetch` + `contracts.gen.ts` |
 | `dom` | `emit(event, detail)`, `focus(id)`, `scrollTo(id)` | dom-trigger's `createDomPort` |
 | `nav` | `go(path)`, `back()` | `router.navigate` |
 | `toast` | `show(i18nKey, tone?, params?)` | sonner + i18n |
-| `storage` | `get(key)`, `set(key, value)`, `remove(key)`: sessionStorage, JSON, never throws | `sessionStorage` |
 | `clock` | `now()`, `sleep(ms, signal?)` | timers |
 | `ids` | `uuid()` | `crypto.randomUUID` |
 | `log` | `debug/info/warn/error(message, meta?)` | console |
-| `monitor` | `captureError(error, context?)`: a console stub, the place for Sentry | console |
+| `monitor` | `captureError(error, context?)`: a console stub, the place for an error tracker | console |
 
 Adding a port: type it in `infra/unsafe.ts`, build it in `infra/ports.ts`, add a fake to
 `tests/support/fakePorts.ts`. Ports are read-only. Per-run mutable values go on `unsafe.state`.
 
 `dom.focus(id)` / `scrollTo(id)` find an element by the runId of an active run, or by a
-`data-flow-id="<id>"` attribute a component put on a row. Actions never query the DOM themselves.
+`data-flow-id="<id>"` attribute a component put on it (`NoteCard` does). Actions never query the
+DOM themselves.
 
 ### The server port and the contracts
 
@@ -175,74 +185,68 @@ Adding a port: type it in `infra/unsafe.ts`, build it in `infra/ports.ts`, add a
 exports into `src/infra/contracts.gen.ts`: the `ServerFlows` type and the `serverRoutes` table.
 
 ```ts
-const booking = await unsafe.server.call('booking/create_booking', {
-  input: { date, guests },          // typed by the server flow's `input`; `:params` of the route are taken from it
+const saved = await unsafe.server.call('note/update_note', {
+  input: { id, title, body, tags },  // typed by the server flow's `input`; `:id` of the route is taken from it
   idempotencyKey: data.idempotencyKey,
   signal: ctx.signal,
-  runId: data.runId,                // sent as X-Flow-Trace, so server logs match the UI run
-});                                 // typed by the server flow's `output`
+  runId: data.runId,                 // sent as X-Flow-Trace, so server logs match the UI run
+});                                  // typed by the server flow's `output`
 ```
 
 - The flow id is the server file path; method and path come from the generated table.
+- ONE `input` object: route parameters are filled from it, the rest is the body (the query string
+  for a GET).
 - A non-2xx answer (or a network failure) throws `ServerFlowError { status, code, message,
   retriable }`. `code` is the server's `code` when the body has one (`EIDEMPOTENCY_CONFLICT`),
-  else `HTTP_<status>`, `NETWORK` or `JOB_FAILED`.
+  else `HTTP_<status>` or `NETWORK`.
 - `retriable` is true for a network failure, 5xx, 408, 425, 429 and `EIDEMPOTENCY_IN_PROGRESS`.
-  `isTransient` (the `retryOn` of UI flows) reads it.
+  `isTransient` (the `retryOn` of UI flows) reads it, and also retries the timeout of `withTimeout`.
 - `contracts:check` and `tests/contracts/server.test.ts` fail when the file is stale.
-
-### Long-running work: SSE watch with a polling fallback
-
-`POST /api/bookings/:id/confirm` answers `202 { jobId }`. The UI flow continues:
-
-```ts
-const outcome = await unsafe.server.watch(jobId, { signal: ctx.signal, onProgress });
-```
-
-- It reads `GET /api/jobs/:id/events` (SSE) with `fetch` and a stream parser (`lib/sseParser`),
-  not `EventSource`, because `EventSource` cannot send the `Authorization` header.
-- It reconnects with `Last-Event-ID`, so progress is not replayed from zero.
-- When streaming is unsupported or keeps failing, it polls `GET /api/jobs/:id` with backoff.
-- 401, 403 and 404 on the stream are final. It resolves on `done`, rejects on `failed` and on abort.
-- The job id is kept in the `storage` port while it is watched. After a reload, `app/init`
-  (event `app.boot`) re-attaches to it.
+- `src/types/note.ts` takes `Note` from the contract, so the client type cannot drift from the
+  server's `output`.
 
 Reads that are not part of a flow (lists, details) use TanStack Query hooks in `src/hooks/`,
-which call `infra/apiClient`. Flows update that cache through the `cache` port.
+which call `infra/apiClient`. Flows update that cache through the `cache` port. One-step writes
+may stay mutation hooks (archive and delete a note do); a write with steps is a flow.
 
 ## 7. Run status: the `flows` slice
 
 The dom trigger reports every run; `triggers/dom.ts` writes it to the store:
 
 ```ts
-state.flows.byEvent['booking.submit'] = { status, runId, flowId, error }
+state.flows.byEvent['note.submit'] = { status, runId, flowId, error }
 // status: 'running' | 'done' | 'error' | 'cancelled' | 'invalid'   ('dropped' is ignored)
 ```
 
-An organism reads it with `useFlowStatus('booking.submit')` → `{ status, isPending, error,
-runId }`. A flow never sets a "loading" flag. Feature state that a flow is in the middle of
-(optimistic rows, job progress) lives in its own slice (`bookingUi`); server data lives in
+An organism reads it with `useFlowStatus('note.submit')` → `{ status, isPending, error, runId }`.
+A flow never sets a "loading" flag. Feature state that a flow is in the middle of (the saves in
+flight) lives in its own slice (`noteUi`, written through the `store` port); server data lives in
 TanStack Query, never mirrored into Redux.
 
 ## 8. Scoping: which flows are live
 
 - The trigger is started **once**, in `main.tsx`, outside React, so StrictMode's double mount
   cannot abort running flows. `import.meta.hot.dispose(runtime.stop)` keeps HMR clean.
-- Flows whose id starts with a prefix in `ROUTE_SCOPED` (`triggers/dom.ts`, today `booking/`) are
+- Flows whose id starts with a prefix in `ROUTE_SCOPED` (`triggers/dom.ts`, today `note/`) are
   registered as **scoped** (`registerModules(modules, { registerFlows: true, scoped })`, dom-trigger
   0.2). They listen only while a page holds the scope:
 
 ```tsx
-export default function Booking() {
-  return <FlowScope prefix="booking/">…</FlowScope>;   // useEffect(() => trigger.scope(prefix), [prefix])
+// pages/NotesSection.tsx: the layout route of every /notes… route
+export default function NotesSection() {
+  return <FlowScope prefix="note/"><Outlet /></FlowScope>;   // useEffect(() => trigger.scope(prefix), [prefix])
 }
 ```
 
 - Scopes are reference-counted and the release is idempotent, so StrictMode's mount → unmount →
   mount is safe. The last release removes the listeners and aborts the running and queued runs of
   those flows (status `cancelled`).
-- Flows that are not scoped (`app/init`) listen from start to stop.
-- The page declares which flows are live. Organisms never do.
+- **Hold the scope as wide as the flow travels.** `note/submit_note` navigates from the editor to
+  the list while it is still running. A scope held by the editor page alone would be released by
+  that navigation and abort the flow, so the notes section holds it in one layout route. A flow
+  that stays on one page can be scoped by that page.
+- A flow outside every `ROUTE_SCOPED` prefix listens from start to stop.
+- Pages declare which flows are live. Organisms never do.
 
 ## 9. Atomic layers
 
@@ -263,30 +267,30 @@ import its own layer. When unsure, classify UP (organism over molecule).
 `storybook-static/`, ignored by git). Storybook 10 on the Vite builder.
 
 - **Every atom, molecule and organism has a story** next to it: `button.stories.tsx`,
-  `BookingForm.stories.tsx` (UI-008).
+  `NoteForm.stories.tsx` (UI-008).
 - **Stories never reach the real server or Firebase.** `.storybook/main.ts` aliases
   `@/infra/apiClient` to `src/storybook/fakeApi.ts`. The global decorator `withAppProviders`
   gives each story a fresh Redux store, a fresh `QueryClient`, a `MemoryRouter`, a fake auth
-  session, i18n and the theme. Configure it per story:
+  session and i18n. Configure it per story:
 
 ```ts
 parameters: { app: {
-  route: '/bookings',
+  route: '/notes',
   auth: { status: 'anonymous', account: null },
-  store: [flowStatusChanged({ event: 'booking.submit', status: 'running', … })],
-  api: { 'GET bookings': [booking()], 'PUT notes/*': (request) => ({ … }), 'GET notes': PENDING },
+  store: [flowStatusChanged({ event: 'note.submit', status: 'running', … })],
+  api: { 'GET notes': [note()], 'PUT notes/*': (request) => ({ … }), 'DELETE notes/*': PENDING },
 } }
 ```
 
 - **Event capture.** The global decorator `withFlowEvents` lists every `flows:*` event a story
   emits in a panel under the story, and logs it to the Actions panel.
 - **Play functions assert events.** `capturedFlowEvents(canvasElement)` returns the events of the
-  story: `expect(…).toEqual([{ name: 'booking.submit', detail: { … } }])`.
+  story: `expect(…).toEqual([{ name: 'note.submit', detail: { … } }])`.
 - **Stories run in Vitest.** `tests/stories/stories.test.tsx` runs every story with
   `composeStories` in jsdom (no browser), including its play function.
 - **Event contract test.** In that same run, every captured event must pass the exported zod
   `input` of each flow that listens to it. A component cannot drift from its flow unnoticed.
-- The toolbar switches the theme (system / light / dark) and the language (en / he, RTL).
+- The toolbar switches the language (en / he, RTL).
 
 ## 11. Enforcement: the UI ratchet
 
@@ -315,31 +319,32 @@ baseline is currently empty: keep it that way. Fix the code, not the test. If a 
 change it in this file, in `scripts/uiLayers.mjs` and in `tests/support/uiCheck.ts` together, on
 purpose.
 
-## 12. Design tokens (Norn Thread)
+## 12. Design tokens
 
-- **Source:** `src/tokens/tokens.json`, in the W3C Design Tokens format (`$value`, `$type`,
-  groups). A colour's `$value` is the light value; its dark value is
-  `$extensions["com.codeinkit.modes"].dark`.
-- **Generated:** `npm run tokens` writes `src/tokens/tokens.gen.css` (the CSS variables) and
-  `src/tokens/tailwind.gen.ts` (the Tailwind theme extension). `npm run tokens:check` and a test
-  fail when they are stale. Never edit the generated files.
-- **Themes:** `:root` is light. Dark applies for `prefers-color-scheme: dark` unless
-  `data-theme="light"`, and for `data-theme="dark"`. The two dark blocks are identical (tested).
-  `next-themes` sets `data-theme` on `<html>`; `ThemeToggle` switches it.
-- **Two groups of colours:**
+The starter ships a plain, neutral set: greys, one accent, a destructive colour, system fonts. It
+is meant to be replaced: see [Use your own brand](../docs/recipes/use-your-own-brand.md).
 
-| Group | Variables | Tailwind classes |
-|---|---|---|
-| `color` (the palette) | `--bg`, `--panel`, `--panel-2`, `--line`, `--text`, `--dim`, `--gold`, `--gold-text`, `--added`, `--changed`, `--error` (+ `-text`, `-tint`), `--on-error`, `--moved-text`, `--focus`, `--halo`, `--shadow`, `--scrim` | `norn-*`: `text-norn-gold-text`, `bg-norn-added-tint`, `border-norn-line` |
-| `shadcn` (aliases of the palette) | `--background`, `--foreground`, `--card`, `--popover`, `--primary`, `--secondary`, `--muted`, `--accent`, `--destructive` (+ `-foreground`), `--border`, `--input`, `--ring` | `bg-background`, `text-muted-foreground`, `bg-primary/90` |
+- **Source:** `src/tokens/tokens.json`, in the W3C Design Tokens format (`$value`, `$type`, groups).
+- **Generated:** `npm run tokens` writes `src/tokens/tokens.gen.css` (the CSS variables, on
+  `:root`) and `src/tokens/tailwind.gen.ts` (the Tailwind theme extension). `npm run tokens:check`
+  and a test fail when they are stale. Never edit the generated files.
+- **One light theme.** There is no dark block and no theme switch.
 
-- The shadcn variables are emitted as RGB channels, so opacity modifiers work (`bg-primary/90`).
-  The `norn-*` classes take no opacity modifier: use the `-tint` tokens.
-- **`*-text` shades are for text** and thin lines (4.5:1). The plain shade is for fills, icons and
-  strokes (3:1). Error text is `text-norn-error-text`, not `text-destructive`.
-- **Contrast is tested.** `tests/tokens/contrast.test.ts` parses the generated CSS and checks, in
-  both themes: text colours 4.5:1 on `--bg`, `--panel`, `--panel-2`; graphics 3:1; `--on-error`
-  on `--error` 4.5:1; chips on tints; the focus ring; and every shadcn foreground/background pair.
+| Group | Tokens | CSS variables | Tailwind |
+|---|---|---|---|
+| `color` (the palette) | `background`, `surface`, `muted`, `border`, `input`, `foreground`, `muted-foreground`, `accent`, `accent-foreground`, `destructive`, `destructive-foreground`, `ring`, `overlay` | `--color-<name>` | through the `shadcn` aliases |
+| `shadcn` (aliases of the palette) | `background`, `foreground`, `card`, `popover`, `primary`, `secondary`, `muted`, `accent`, `destructive` (+ `-foreground`), `border`, `input`, `ring`, `overlay` | `--<name>` | `bg-background`, `text-muted-foreground`, `bg-primary/90`, `bg-overlay` |
+| `font` | `sans`, `mono` (system stacks) | `--font-<name>` | `font-sans`, `font-mono` |
+| `spacing` | `0` … `24`, in quarter-rem steps (`0-5` is Tailwind's `0.5`) | `--space-<name>` | `p-4`, `gap-2`, `h-10` |
+| `radius` | `sm`, `md`, `lg`, `xl`, `full` | `--radius-<name>` | `rounded-md`, `rounded-lg` |
+
+- Components use the **shadcn names**. The brand accent is `primary`; shadcn's `accent` is the
+  hover surface. A rebrand changes the palette, not the components.
+- An alias of an opaque colour is emitted as RGB channels, so opacity modifiers work
+  (`bg-primary/90`).
+- **Contrast is tested.** `tests/tokens/contrast.test.ts` parses the generated CSS and checks the
+  pairs the components render: text 4.5:1 on its surface, graphics and accents (fills, the focus
+  ring, form-field borders) 3:1, and button text on the hover fills.
 - No colour is written anywhere else: not in `index.css`, not in a component (UI-007).
 
 ## 13. Tests
@@ -348,10 +353,10 @@ purpose.
 
 | Folder | Runs in | What |
 |---|---|---|
-| `tests/lib`, `tests/actions`, `tests/flows`, `tests/infra`, `tests/triggers` | Node | Real flows on the real engine and the real dom trigger (listening on an `EventTarget`), with fake ports (`tests/support/fakePorts.ts`). |
+| `tests/lib`, `tests/actions`, `tests/flows`, `tests/infra`, `tests/triggers` | Node | Real flows on the real engine and the real dom trigger (listening on an `EventTarget`), with fake ports (`tests/support/fakePorts.ts`). `tests/flows/submit_note.test.ts` covers the happy path, the fallback, the retry, the timeout and the abort. |
 | `tests/contracts` | Node | `contracts.gen.ts` and `events.gen.ts` are fresh; schemas and types agree. |
-| `tests/tokens` | Node | Generator output is fresh; contrast; the dark blocks match. |
+| `tests/tokens` | Node | Generator output is fresh; contrast. |
 | `tests/architecture.test.ts` | Node | The UI ratchet. |
-| `tests/stories`, `tests/components`, `tests/boot` | jsdom | Every story with its play function and the event contract; one organism against the real trigger; the boot wiring. |
+| `tests/stories`, `tests/components`, `tests/boot` | jsdom | Every story with its play function and the event contract; `NoteForm` against the real trigger; the boot wiring. |
 
 Recipes: [`../docs/recipes/`](../docs/recipes/).

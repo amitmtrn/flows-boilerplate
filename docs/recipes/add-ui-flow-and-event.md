@@ -1,84 +1,115 @@
 # Add a UI flow and an event
 
-Goal: a button in an organism cancels a booking. The component emits a **command**; a **UI flow**
-does the work and announces a **fact**. Reference: `client/src/flows/booking/submit_booking.ts`.
+Goal: a button on a note card duplicates the note. The component emits a **command**; a **UI
+flow** does the work and announces a **fact**. Reference:
+[`client/src/flows/note/submit_note.ts`](../../client/src/flows/note/submit_note.ts), the flow
+behind the note form. Read it first: this recipe has the same steps.
 
 Rules: [`client/ARCHITECTURE.md`](../../client/ARCHITECTURE.md) sections 3 to 8.
 
 ## 1. Name the events
 
-- Command (present tense, asks): `booking.cancel`, detail `{ id }`.
-- Fact (past tense, happened): `booking.cancelled`, detail `{ id }`. Only add a fact when somebody
-  listens to it: a dom trigger nobody emits is reported as a warning (UI-006).
+- Command (present tense, asks): `note.duplicate`, detail `{ id }`.
+- Fact (past tense, happened): `note.created`, detail `{ id }`. It exists already, and
+  `note/reveal_note` listens to it, so the copy gets focused for free. Add a new fact only when
+  somebody listens to it: a dom trigger nobody emits is reported as a warning (UI-006).
 
 ## 2. Write the actions
 
-One file per action in `client/src/actions/booking/`. An action imports only `@/lib/*` and slice
+One file per action in `client/src/actions/note/`. An action imports only `@/lib/*` and slice
 action creators; everything else is a port.
 
 ```ts
-// client/src/actions/booking/cancelOnServer.ts
+// client/src/actions/note/duplicateOnServer.ts
 import { signalOf } from '@/lib/flowErrors';
 import type { Unsafe } from '@/infra/unsafe';
 import type { Ctx, TriggerData } from '@/types/flow';
 
-export async function cancelOnServer(data: TriggerData<{ id: string }>, unsafe: Pick<Unsafe, 'server'>, ctx?: Ctx) {
-  await unsafe.server.call('booking/cancel_booking', { input: { id: data.detail.id }, signal: signalOf(ctx), runId: data.runId });
-  return { ...data, bookingId: data.detail.id };
+export async function duplicateOnServer<T extends TriggerData<{ id: string }> & { idempotencyKey: string }>(
+  data: T,
+  unsafe: Pick<Unsafe, 'server'>,
+  ctx?: Ctx,
+) {
+  const saved = await unsafe.server.call('note/duplicate_note', {
+    input: { id: data.detail.id },
+    idempotencyKey: data.idempotencyKey,
+    signal: signalOf(ctx),
+    runId: data.runId,
+  });
+  return { ...data, saved };
 }
 ```
 
-`'booking/cancel_booking'` must exist in the contract: see
+`'note/duplicate_note'` must exist in the contract: see
 [Add a server flow with `input` / `output`](./add-server-flow-with-contracts.md).
 
-Other steps follow the same shape: update the list through `unsafe.cache.set(queryKeys.bookings.list(), …)`,
-tell the user with `unsafe.toast.show('booking.cancelled', 'success')` (an i18n KEY, added to
-`en.json` and `he.json`), announce with `unsafe.dom.emit('booking.cancelled', { id })`.
+The other steps exist already and can be reused as they are, because a flow shares actions, not
+code: `assignIdempotencyKey`, `announceCreated`. Write `explainDuplicateFailure` after the model
+of [`rollbackAndExplain`](../../client/src/actions/note/rollbackAndExplain.ts): tell the user with
+`unsafe.toast.show('notes.duplicateFailed', 'error')` (an i18n KEY, added to `en.json` and
+`he.json`), report to `unsafe.monitor`, and return `{ ...data, $$: { done: true } }` so the
+success steps do not run. `showDuplicated` invalidates `queryKeys.notes.lists()` through
+`unsafe.cache` and toasts.
 
 No `document`, `window`, `fetch`, storage or React in an action (UIF-001).
 
 ## 3. Write the flow
 
 ```ts
-// client/src/flows/booking/cancel_booking.ts
+// client/src/flows/note/duplicate_note.ts
 /**
  * FLOW MAP
- *   DOM  flows:booking.cancel   (command, emitted by BookingList)
+ *   DOM  flows:note.duplicate   (command, emitted by NoteList)
  *   concurrency: drop
  *   detail: { id }
  *
  *   ACTIONS:
- *     • cancelOnServer        server flow booking/cancel_booking (timeout 8 s)
- *     • removeFromList        cache: drop the row
- *     • announceCancelled     emit flows:booking.cancelled
+ *     • assignIdempotencyKey      one key for every attempt of this run
+ *     • duplicateOnServer         server flow note/duplicate_note (timeout 8 s, retried when
+ *                                 transient; on any error but an abort: explainDuplicateFailure)
+ *     • showDuplicated            cache: refresh the lists, toast
+ *     • announceCreated           emit flows:note.created
  */
 import { z } from 'zod';
-import { withFallback, withTimeout } from '@codeinkit/flows-hoa';
+import { withFallback, withRetry, withTimeout } from '@codeinkit/flows-hoa';
 import type { Action } from '@codeinkit/flows/core';
-import { cancelOnServer } from '@/actions/booking/cancelOnServer';
-import { removeFromList } from '@/actions/booking/removeFromList';
-import { announceCancelled } from '@/actions/booking/announceCancelled';
-import { explainCancelFailure } from '@/actions/booking/explainCancelFailure';
+import { assignIdempotencyKey } from '@/actions/note/assignIdempotencyKey';
+import { duplicateOnServer } from '@/actions/note/duplicateOnServer';
+import { explainDuplicateFailure } from '@/actions/note/explainDuplicateFailure';
+import { showDuplicated } from '@/actions/note/showDuplicated';
+import { announceCreated } from '@/actions/note/announceCreated';
 import { isNotAbort } from '@/lib/flowErrors';
+import { isTransient } from '@/lib/isTransient';
 
-export const triggers = [{ type: 'dom', event: 'booking.cancel', concurrency: 'drop' }];
+export const triggers = [{ type: 'dom', event: 'note.duplicate', concurrency: 'drop' }];
 
 export const input = z.object({ id: z.string().min(1) });
 
 export default [
-  withFallback(withTimeout(cancelOnServer as Action, { ms: 8000 }), explainCancelFailure as Action, { fallbackOn: isNotAbort }),
-  removeFromList,
-  announceCancelled,
+  assignIdempotencyKey,
+  withFallback(
+    withRetry(withTimeout(duplicateOnServer as Action, { ms: 8000 }), {
+      maxAttempts: 3, idempotent: 'via-key', backoffMs: 1000, factor: 2, jitter: false, retryOn: isTransient,
+    }),
+    explainDuplicateFailure as Action,
+    { fallbackOn: isNotAbort },
+  ),
+  showDuplicated,
+  announceCreated,
 ];
 ```
 
 - The file path is the flow id. `main.tsx` picks the file up from its glob: nothing to register.
 - `input` validates the detail before the flow starts. Always export one.
-- Retry a write only with an idempotency key (`withRetry(…, { idempotent: 'via-key', retryOn: isTransient })`).
-- `fallbackOn: isNotAbort`: leaving the page aborts the run, and an abort is not a failure.
-- Under `flows/booking/` the flow is route-scoped already (`ROUTE_SCOPED` in
-  `client/src/triggers/dom.ts`). For a new domain, add its prefix there and wrap the page in
-  `<FlowScope prefix="<domain>/">`, or leave it unscoped if it must run everywhere.
+- **Retry a write only behind an idempotency key** (`idempotent: 'via-key'`), and only when the
+  server flow honours it (`withIdempotency`). Without a key, do not wrap a write in `withRetry`:
+  a timeout does not tell you whether the server wrote.
+- `fallbackOn: isNotAbort`: leaving the section aborts the run, and an abort is not a failure.
+- Under `flows/note/` the flow is route-scoped already (`ROUTE_SCOPED` in
+  `client/src/triggers/dom.ts`; the scope is held by `pages/NotesSection.tsx`). For a new domain,
+  add its prefix there and wrap its page in `<FlowScope prefix="<domain>/">`. If the flow navigates
+  between pages while it runs, hold the scope in their shared layout route. Leave a flow unscoped
+  only if it must run everywhere.
 
 ## 4. Regenerate the event map
 
@@ -86,34 +117,39 @@ export default [
 npm run events          # writes client/src/events/events.gen.ts
 ```
 
-Now `emit('booking.cancel', { id })` type-checks, and a typo in the name or the detail does not.
+Now `emit('note.duplicate', { id })` type-checks, and a typo in the name or the detail does not.
 
 ## 5. Emit from the organism
 
+Only organisms emit. `NoteCard` is a molecule: give it an `onDuplicate` callback, and let
+`NoteList` (the organism) turn it into the event.
+
 ```tsx
+// NoteList.tsx
 const root = useRef<HTMLDivElement>(null);
 const emit = useEmit(root);
-const cancel = useFlowStatus('booking.cancel');
+const duplicate = useFlowStatus('note.duplicate');
 …
-<div ref={root}>
-  <Button disabled={cancel.isPending} onClick={() => emit('booking.cancel', { id: booking._id })}>{t('booking.cancel')}</Button>
+<div ref={root} className="space-y-3">
+  <NoteCard … isBusy={duplicate.isPending} onDuplicate={(note) => emit('note.duplicate', { id: note._id })} />
 </div>
 ```
 
-Only organisms emit. A molecule gets an `onCancel` callback or an `action` slot instead.
 Pending and error states come from `useFlowStatus`: the flow sets no loading flag.
 
 ## 6. Test it
 
 - **Flow test** (Node, `client/tests/flows/`): run the real flow with `fakePorts()` and
-  `startRuntime()` from `client/tests/support/`. Assert the server call, the cache, the fact.
+  `startRuntime()` from `client/tests/support/`. Cover what
+  [`submit_note.test.ts`](../../client/tests/flows/submit_note.test.ts) covers: the happy path,
+  the fallback, the retry with the same key, the abort.
 - **Story** with a play function, next to the organism:
 
 ```ts
-export const Cancel: Story = {
+export const Duplicate: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole('button', { name: 'Cancel' }));
-    await expect(capturedFlowEvents(canvasElement)).toEqual([{ name: 'booking.cancel', detail: { id: 'b1' } }]);
+    await userEvent.click((await canvas.findAllByRole('button', { name: 'Duplicate' }))[0]!);
+    await expect(capturedFlowEvents(canvasElement)).toEqual([{ name: 'note.duplicate', detail: { id: 'n1' } }]);
   },
 };
 ```

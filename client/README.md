@@ -33,7 +33,7 @@ atoms ← molecules ← organisms ← templates ← pages
 
 Dependencies point strictly downward. An upward import means the component is in the wrong layer.
 
-Behaviour lives in **UI flows**. An organism raises a DOM event (`flows:booking.submit`); the dom
+Behaviour lives in **UI flows**. An organism raises a DOM event (`flows:note.submit`); the dom
 trigger runs the flow in `src/flows/`; its actions reach the store, the query cache and the server
 through typed ports. Components never call the server.
 
@@ -41,8 +41,9 @@ State has one home per kind: server data in TanStack Query, the status of every 
 `flows` slice (`useFlowStatus`), the auth session in `AuthProvider`, cross-cutting client state in
 Redux, everything else in the component.
 
-Colours come from **design tokens** (`src/tokens/tokens.json`, the Norn Thread palette, light and
-dark), generated into CSS variables and the Tailwind theme with `npm run tokens`.
+Colours, fonts, spacing and radius come from **design tokens** (`src/tokens/tokens.json`: a plain,
+neutral set with one light theme), generated into CSS variables and the Tailwind config with
+`npm run tokens`. Replace the values with your own brand.
 
 All of it is enforced: `npm run lint` (layer boundaries) and `npm test` (the UI ratchet, every
 story, the event contract, contrast). Details in [ARCHITECTURE.md](./ARCHITECTURE.md).
@@ -65,7 +66,7 @@ story, the event contract, contrast). Details in [ARCHITECTURE.md](./ARCHITECTUR
 
 Every atom, molecule and organism has a story next to it. Stories use in-memory fakes only
 (`src/storybook/`): no server, no Firebase. A panel under each story lists the `flows:*` events it
-emitted, and the toolbar switches theme and language. `npm test` runs every story, with its play
+emitted, and the toolbar switches the language. `npm test` runs every story, with its play
 function, in jsdom.
 
 ## Mobile
@@ -105,8 +106,7 @@ Follow the recipes in [../docs/recipes/](../docs/recipes/):
 
 - [Add a UI flow and an event](../docs/recipes/add-ui-flow-and-event.md)
 - [Add a server flow with `input` / `output` and regenerate the contracts](../docs/recipes/add-server-flow-with-contracts.md)
-- [Add a long-running job with SSE](../docs/recipes/add-long-running-job-with-sse.md)
 - [Add a component at the right layer, with a story](../docs/recipes/add-component-with-story.md)
-- [Change a design token](../docs/recipes/change-design-token.md)
+- [Use your own brand: change the design tokens](../docs/recipes/use-your-own-brand.md)
 
 Every user-visible string goes in `src/i18n/locales/en.json` and `he.json`.

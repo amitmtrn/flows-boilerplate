@@ -11,7 +11,7 @@
  * ║    • verifyAuthToken       bearer token → data.firebaseUser              ║
  * ║    • getUser               find-or-create → unsafe.state.account         ║
  * ║    • loadOwnedNote         ownership-scoped lookup (404 when not owned)  ║
- * ║    • validateNoteUpdates   params + body → data.input via `input`        ║
+ * ║    • validateNoteUpdates   params + body → data.updates via `input`      ║
  * ║    • applyNoteUpdates      persist and re-project                        ║
  * ║    • formatNote            shaped by the `output` schema                 ║
  * ║                                                                          ║
