@@ -8,12 +8,16 @@ import { flowStatusChanged } from './flowsSlice';
  *
  *   pending   saves that have not been answered yet (an optimistic row for a new note, a busy
  *             card for an edited one), keyed by the idempotency key of the submit
+ *   revealId  the note whose card should get focus once it is on screen: written by the UI flow
+ *             `note/reveal_note`, cleared by NoteList when it focused the card (or found that
+ *             the loaded list does not hold it)
  */
 interface NoteUiState {
   pending: PendingNote[];
+  revealId: string | null;
 }
 
-const initialState: NoteUiState = { pending: [] };
+const initialState: NoteUiState = { pending: [], revealId: null };
 
 const noteUiSlice = createSlice({
   name: 'noteUi',
@@ -25,6 +29,13 @@ const noteUiSlice = createSlice({
     pendingRemoved(state, action: PayloadAction<string>) {
       state.pending = state.pending.filter((p) => p.tempId !== action.payload);
     },
+    revealRequested(state, action: PayloadAction<string>) {
+      state.revealId = action.payload;
+    },
+    /** Clears the request for THIS id only: a newer request is never dropped by an older card. */
+    revealCleared(state, action: PayloadAction<string>) {
+      if (state.revealId === action.payload) state.revealId = null;
+    },
   },
   extraReducers: (builder) => {
     // Abort is not failure, so no fallback runs to roll the optimistic state back. A cancelled
@@ -35,10 +46,11 @@ const noteUiSlice = createSlice({
   },
   selectors: {
     selectPendingNotes: (state) => state.pending,
+    selectRevealId: (state) => state.revealId,
   },
 });
 
-export const { pendingAdded, pendingRemoved } = noteUiSlice.actions;
-export const { selectPendingNotes } = noteUiSlice.selectors;
+export const { pendingAdded, pendingRemoved, revealRequested, revealCleared } = noteUiSlice.actions;
+export const { selectPendingNotes, selectRevealId } = noteUiSlice.selectors;
 
 export default noteUiSlice.reducer;

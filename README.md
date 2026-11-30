@@ -63,17 +63,18 @@ flows-boilerplate/
 ├── MIGRATING.md          mapping from the previous (flows v3) layout
 ├── scripts/
 │   ├── setup.mjs  dev.mjs  build.mjs  mobile.mjs
-│   ├── run-in-server.mjs  runs a db script inside the server's module context
-│   └── db/seed.ts  db/migrate.ts   (boot with `bootPorts()`)
+│   ├── run-in-server.mjs  runs a db or codegen script inside the server's module context
+│   ├── db/seed.ts  db/migrate.ts   (boot with `bootPorts()`)
+│   └── codegen/contracts.ts  codegen/events.ts  codegen/zodToTs.ts
 ├── server/
-│   ├── index.ts          boot: bootPorts → new Flows({ ports }) → hooks → registerFolder → listen
+│   ├── index.ts          boot: bootPorts → new Flows({ ports }) → hooks → registerFolder → triggers → listen
 │   ├── src/flows/        one file per process; the array IS the pipeline
 │   ├── src/actions/      sealed steps — import only lib/, everything else via `unsafe` ports
 │   ├── src/lib/          PURE functions and constants
-│   ├── src/infra/        side effects, built once into frozen ports (mongo, firebase, logger, config, models)
-│   ├── src/triggers/     background work
+│   ├── src/infra/        side effects, built once into frozen ports (mongo, firebase, logger, config, clock, models, idempotency store)
+│   ├── src/triggers/     background work (interval.ts: the opt-in archive sweep)
 │   ├── src/types/        type-only
-│   ├── tests/            jest: action tests, flow tests with fake ports, architecture self-scan
+│   ├── tests/            jest: actions, lib, infra, flows with fake ports, real HTTP on loopback, contracts check, architecture self-scan
 │   ├── docs/recipes.md   server-only recipes (add endpoint / action / port / model / HOA)
 │   └── static/           the client build lands here
 └── client/
@@ -99,8 +100,9 @@ flows-boilerplate/
 sealed: they import only pure `lib/` code, and everything with side effects (database, Firebase,
 logger, config, clock) reaches them as typed, frozen **ports** on the second parameter, `unsafe`,
 built once at boot from `src/infra/`. The only mutable part is `unsafe.state`, declared in each
-flow's header. Retry, timeout, fallback and guard are higher-order actions from
-`@codeinkit/flows-hoa`, applied in the flow array. `src/` may only contain `flows`, `actions`,
+flow's header. Retry, timeout, fallback, guard and idempotency are higher-order actions from
+`@codeinkit/flows-hoa`, applied in the flow array. Authentication is the `Authorization: Bearer`
+header only. `src/` may only contain `flows`, `actions`,
 `lib`, `infra`, `triggers` and `types`, and `npm test` fails when the layout drifts. The full rules,
 including the gotchas that will bite you (`data` is JSON-cloned between actions; routes are
 auto-prefixed with `/api/`; **HttpTrigger must be given `{}` as its unsafe**) are in
@@ -169,8 +171,10 @@ What it shows:
   The server wraps the write in `withIdempotency` (Mongo store, 24 h TTL), so a retry never creates
   twice. An idempotency error answers with its own status (409 in progress, 422 conflict) and a
   JSON body that carries `code`.
-- **A flow reacts to a flow.** `note/reveal_note` listens to the fact `note.created` and focuses
-  the new card through the `dom` port; the two flows only share the event name.
+- **A flow reacts to a flow.** `note/reveal_note` listens to the fact `note.created`; the two flows
+  only share the event name. It records the id of the new note in the store, and the card of that
+  note takes focus in an effect of the render that shows it (`NoteList` then clears the request).
+  A flow never looks for an element and never waits for one.
 - **Abort is not failure.** Leaving the notes section aborts its flows: the run is `cancelled`, no
   fallback runs.
 
@@ -183,7 +187,7 @@ Copy `server/.env.example` → `server/.env` and `client/.env.example` → `clie
 
 | Where | Needed for |
 |---|---|
-| `server`: `MONGODB_URI` | booting at all |
+| `server`: `MONGODB_URI` | booting against any MongoDB other than the default `mongodb://localhost:27017/flows-boilerplate` |
 | `server`: `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | verifying ID tokens (or `GOOGLE_APPLICATION_CREDENTIALS`) |
 | `client`: `VITE_FIREBASE_*` | signing in |
 | `client`: `VITE_API_BASE_URL` | overriding the derived API host |
@@ -197,7 +201,8 @@ by design.
 1. `name` in `package.json`, `server/package.json`, `client/package.json`
 2. `appId` / `appName` in `client/capacitor.config.ts` — **before** running `npx cap add`
 3. `<title>` in `client/index.html` and `app.name` in `client/src/i18n/locales/*.json`
-4. The default database name in `server/.env`
+4. The database name in `MONGODB_URI`: `server/.env`, `server/.env.example` and the fallback in
+   `server/src/infra/mongo.ts`
 5. The API hosts in `getApiBaseUrl()` in `client/src/infra/env.ts`
 6. Replace the `Note` slice with your own domain: a model in
    `server/src/infra/models/`, the server flows, the UI flows, the hooks and the components

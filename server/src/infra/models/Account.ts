@@ -11,7 +11,6 @@ export function buildAccountModel(mongoose: typeof import('mongoose')): mongoose
 
     const settingsSchema = new Schema({
         locale: { type: String, default: 'en' },
-        theme: { type: String, enum: ['system', 'light', 'dark'], default: 'system' },
     }, { _id: false });
 
     const accountSchema = new Schema({

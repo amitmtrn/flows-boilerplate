@@ -305,33 +305,19 @@ describe('note/submit_note: at the trigger', () => {
 });
 
 describe('note/reveal_note: a flow that reacts to the fact', () => {
-  it('note.created scrolls to and focuses the card, waiting for the list to render it', async () => {
+  it('note.created records the id to reveal in the store, without the DOM or the clock', async () => {
     const t = setup();
-    t.mocks.dom.scrollTo.mockReturnValueOnce(false).mockReturnValueOnce(false).mockReturnValue(true);
 
     t.emit('note.created', { id: 'n9' });
     await flush();
 
-    expect(t.mocks.dom.scrollTo.mock.calls).toEqual([['n9'], ['n9'], ['n9']]);
-    expect((t.mocks.clock.sleep.mock.calls as unknown[][]).map(([ms]) => ms)).toEqual([150, 150]);
-    expect(t.mocks.dom.focus.mock.calls).toEqual([['n9']]);
+    expect(t.state().noteUi.revealId).toBe('n9');
+    expect(t.mocks.clock.sleep).not.toHaveBeenCalled();
+    expect(t.names('note.created')).toEqual(['running', 'done']);
     expect(t.statusOf('note.created')).toMatchObject({ status: 'done', flowId: 'note/reveal_note' });
   });
 
-  it('gives up quietly when the card never shows up', async () => {
-    const t = setup();
-    t.mocks.dom.scrollTo.mockReturnValue(false);
-    t.mocks.dom.focus.mockReturnValue(false);
-
-    t.emit('note.created', { id: 'gone' });
-    await flush(80);
-
-    expect(t.mocks.dom.scrollTo).toHaveBeenCalledTimes(20);
-    expect(t.names('note.created')).toEqual(['running', 'done']);
-    expect(t.mocks.monitor.captureError).not.toHaveBeenCalled();
-  });
-
-  it('the whole chain: a submit that creates a note ends with its card revealed', async () => {
+  it('the whole chain: a submit that creates a note ends with a request to reveal its card', async () => {
     const t = setup();
     t.mocks.server.call.mockResolvedValue(note({ _id: 'n9' }));
 
@@ -340,6 +326,30 @@ describe('note/reveal_note: a flow that reacts to the fact', () => {
 
     expect(t.names('note.submit')).toEqual(['running', 'done']);
     expect(t.names('note.created')).toEqual(['running', 'done']);
-    expect(t.mocks.dom.focus.mock.calls).toEqual([['n9']]);
+    expect(t.state().noteUi.revealId).toBe('n9');
+  });
+
+  it('an edit requests nothing: the fact is only announced for new notes', async () => {
+    const t = setup();
+    t.mocks.server.call.mockResolvedValue(note({ _id: 'n1' }));
+
+    t.emit('note.submit', { id: 'n1', title: 'Shopping', body: '', tags: [] });
+    await flush();
+
+    expect(t.names('note.submit')).toEqual(['running', 'done']);
+    expect(t.names('note.created')).toEqual([]);
+    expect(t.state().noteUi.revealId).toBeNull();
+  });
+
+  it('a failed create requests nothing', async () => {
+    const t = setup();
+    t.mocks.server.call.mockRejectedValue(rejected());
+
+    t.emit('note.submit', DETAIL);
+    await flush();
+
+    expect(t.mocks.toast.show).toHaveBeenCalledWith('notes.saveFailed', 'error');
+    expect(t.names('note.created')).toEqual([]);
+    expect(t.state().noteUi.revealId).toBeNull();
   });
 });

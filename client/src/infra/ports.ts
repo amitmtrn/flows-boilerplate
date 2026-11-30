@@ -8,7 +8,7 @@ import type { AppStore } from '@/store';
 import { authFetch } from './authFetch';
 import { createCachePort } from './cachePort';
 import { serverRoutes } from './contracts.gen';
-import { createAppDomPort, type DomPortOptions } from './domPort';
+import { createAppDomPort } from './domPort';
 import { createNavPort } from './navPort';
 import { createClockPort, createIdsPort, createLogPort, createMonitorPort } from './runtimePorts';
 import { createServerPort } from './serverPort';
@@ -21,7 +21,6 @@ export interface PortDeps {
   queryClient: QueryClient;
   /** `router.navigate` of the data router. */
   navigate: (to: string | number) => unknown;
-  getRunTarget?: DomPortOptions['getRunTarget'];
 }
 
 export function buildPorts(deps: PortDeps): Ports {
@@ -31,7 +30,7 @@ export function buildPorts(deps: PortDeps): Ports {
     store: createStorePort(deps.store),
     cache: createCachePort(deps.queryClient),
     server: createServerPort({ request: authFetch, routes: serverRoutes }),
-    dom: createAppDomPort({ getRunTarget: deps.getRunTarget }),
+    dom: createAppDomPort(),
     nav: createNavPort(deps.navigate),
     toast: createToastPort(),
     clock,

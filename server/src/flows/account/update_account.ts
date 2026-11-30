@@ -39,8 +39,6 @@ export default [
     formatAccount,
 ];
 
-const THEMES = ['system', 'light', 'dark'];
-
 async function validateAccountUpdates(data: { body?: Record<string, any> }) {
     const { name, settings } = data.body ?? {};
     const updates: Record<string, any> = {};
@@ -59,12 +57,6 @@ async function validateAccountUpdates(data: { body?: Record<string, any> }) {
         if (settings.locale !== undefined) {
             if (typeof settings.locale !== 'string') throw new HttpError(400, 'settings.locale must be a string');
             updates['settings.locale'] = settings.locale;
-        }
-        if (settings.theme !== undefined) {
-            if (!THEMES.includes(settings.theme)) {
-                throw new HttpError(400, `settings.theme must be one of: ${THEMES.join(', ')}`);
-            }
-            updates['settings.theme'] = settings.theme;
         }
     }
 

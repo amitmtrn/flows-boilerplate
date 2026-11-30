@@ -27,4 +27,14 @@ export const Default: Story = {
 export const Archived: Story = { args: { note: note({ archived: true }) } };
 export const TitleOnly: Story = { args: { note: note({ body: '', tags: [] }) } };
 export const Busy: Story = { args: { isBusy: true } };
+/** `reveal`: the card scrolls into view and takes focus in an effect after render, once. */
+export const Revealed: Story = {
+  args: { reveal: true, onRevealed: fn() },
+  play: async ({ args, canvas }) => {
+    const card = canvas.getByText(args.note.title).closest('[tabindex="-1"]');
+    await expect(card).toHaveFocus();
+    await expect(args.onRevealed).toHaveBeenCalledTimes(1);
+  },
+};
+
 export const Pending: Story = { args: { pending: true, note: note({ body: '' }) } };

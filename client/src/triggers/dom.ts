@@ -79,8 +79,3 @@ export function startDomTrigger({ ports, modules, base = './flows', target }: Do
 export function scopeFlows(prefix: string): () => void {
   return current ? current.trigger.scope(prefix) : () => undefined;
 }
-
-/** `trigger.getTarget` of the running trigger, for the dom port's `focus(runId)`. */
-export function getRunTarget(runId: string): EventTarget | null {
-  return current?.trigger.getTarget(runId) ?? null;
-}

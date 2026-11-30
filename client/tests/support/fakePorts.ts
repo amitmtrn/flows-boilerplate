@@ -37,7 +37,7 @@ export function fakePorts() {
       }),
     },
     server: { call: vi.fn() },
-    dom: { emit: vi.fn(() => true), focus: vi.fn(() => true), scrollTo: vi.fn(() => true) },
+    dom: { emit: vi.fn(() => true) },
     nav: { go: vi.fn(), back: vi.fn() },
     toast: { show: vi.fn() },
     // `sleep` resolves at once: flows-hoa uses `unsafe.clock.sleep` for the retry backoff.

@@ -92,3 +92,11 @@ polling a status flow (or a stream, if you need live progress). Keep the job rec
 every server instance can reach (a database collection or a queue service), not in process
 memory: an in-memory store loses its jobs on restart and breaks as soon as there are two
 instances. Expose that store to actions as a port, like any other dependency.
+
+## After phase 5: cleanup
+
+| Before | Now |
+|---|---|
+| `verifyAuthToken` also accepted `?token=<id-token>` in the URL (for `EventSource` / `<img>`) | **Header only:** `Authorization: Bearer <token>`. A `?token=` request without the header answers 401. If you stream to a browser, use `fetch` (it can send the header), not `EventSource` |
+| `settings.theme` on the account (`system` / `light` / `dark`) | **Removed** from the schema, the types on both sides and `PATCH /api/account`. `settings` keeps `locale`. No data migration is needed: stored documents may keep the old field, mongoose strict mode does not read, validate or write it, and `toAccountResponse` copies `settings` field by field so it is never sent |
+| `note/reveal_note` polled `unsafe.dom.scrollTo(id)` / `dom.focus(id)` for about 3 s; `NoteCard` had `flowId` (`data-flow-id`) | **Focus after render:** the flow dispatches `revealRequested(id)` (`noteUi.revealId`); `NoteList` passes `reveal` to that `NoteCard`, which focuses itself in an effect, then the list dispatches `revealCleared(id)`. `dom.focus`, `dom.scrollTo`, `getRunTarget` and `data-flow-id` are gone: the `dom` port is `emit` only |

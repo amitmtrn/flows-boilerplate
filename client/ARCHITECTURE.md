@@ -137,7 +137,8 @@ Events are the contract between components and flows.
   commands.
 - **Facts** are in the past tense and say what happened: `note.created`. Flows announce facts
   through the `dom` port (`unsafe.dom.emit`); another flow may have a trigger for a fact
-  (`note/reveal_note` focuses the new card), and an organism may listen with `useFlowEvent`.
+  (`note/reveal_note` asks for the new card to be focused), and an organism may listen with
+  `useFlowEvent`.
 - **The event map is generated.** `npm run events` reads every flow's dom `triggers` and `input`
   and writes `src/events/events.gen.ts`: the `UiEvents` interface (name → detail), `uiEventFlows`
   (name → flow ids) and the `DocumentEventMap` augmentation (`DomEventMap<UiEvents>`).
@@ -164,7 +165,7 @@ contract is `infra/unsafe.ts` (types only).
 | `store` | `dispatch(action)`, `select(selector)` | the Redux store |
 | `cache` | `invalidate(key)`, `set(key, value \| updater)` | the TanStack `QueryClient` |
 | `server` | `call(flowId, { input, idempotencyKey?, signal?, runId? })` | `authFetch` + `contracts.gen.ts` |
-| `dom` | `emit(event, detail)`, `focus(id)`, `scrollTo(id)` | dom-trigger's `createDomPort` |
+| `dom` | `emit(event, detail)` | dom-trigger's `createDomPort` |
 | `nav` | `go(path)`, `back()` | `router.navigate` |
 | `toast` | `show(i18nKey, tone?, params?)` | sonner + i18n |
 | `clock` | `now()`, `sleep(ms, signal?)` | timers |
@@ -175,9 +176,13 @@ contract is `infra/unsafe.ts` (types only).
 Adding a port: type it in `infra/unsafe.ts`, build it in `infra/ports.ts`, add a fake to
 `tests/support/fakePorts.ts`. Ports are read-only. Per-run mutable values go on `unsafe.state`.
 
-`dom.focus(id)` / `scrollTo(id)` find an element by the runId of an active run, or by a
-`data-flow-id="<id>"` attribute a component put on it (`NoteCard` does). Actions never query the
-DOM themselves.
+**Focus and scrolling are not a port.** A flow cannot know when React has rendered an element, so
+it never looks for one (and never waits or polls for one). It records WHAT should get focus in
+the store, and the component that renders the element does it in an effect after render, then
+clears the request. The example: `note/reveal_note` dispatches `revealRequested(id)` (`noteUi`),
+`NoteList` passes `reveal` to the `NoteCard` with that id, the card focuses itself in `useEffect`
+and the list dispatches `revealCleared(id)`. A request the loaded list cannot honour (the note is
+not in it once no fetch is running) is cleared too, so it cannot take the focus later.
 
 ### The server port and the contracts
 

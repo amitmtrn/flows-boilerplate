@@ -80,8 +80,19 @@ describe('notes API over HTTP (http-trigger 2.x)', () => {
         const anonymous = await fetch(`${base}/notes`);
         expect(anonymous.status).toBe(401);
 
+        // Header-only auth: a token in the URL is not a credential.
+        const queryToken = await fetch(`${base}/notes?token=t`);
+        expect(queryToken.status).toBe(401);
+        const queryTokenAccount = await fetch(`${base}/account?token=t`);
+        expect(queryTokenAccount.status).toBe(401);
+
         const missing = await post('nowhere', {});
         expect(missing.status).toBe(404);
+
+        // An unmatched GET under /api is the not-found flow too (not the SPA fallback).
+        const missingGet = await fetch(`${base}/nowhere`);
+        expect(missingGet.status).toBe(404);
+        expect(await missingGet.json()).toEqual({ result: 'Not Found', success: false });
     });
 
     it('allows the UI-flow headers in the CORS preflight', async () => {

@@ -25,7 +25,7 @@ export const fakeAccountDoc = (overrides: Record<string, unknown> = {}) => ({
     name: 'Ada',
     photoURL: null,
     role: 'user',
-    settings: { locale: 'en', theme: 'system' },
+    settings: { locale: 'en' },
     createdAt: NOW,
     ...overrides,
 }) as unknown as IAccount;

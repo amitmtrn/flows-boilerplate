@@ -44,7 +44,7 @@ describe('getUser', () => {
         expect(state.account).toBe(doc);
         expect(out.account).toEqual({
             _id: 'a'.repeat(24), email: 'ada@example.com', name: 'Ada', photoURL: null,
-            role: 'user', settings: { locale: 'en', theme: 'system' }, createdAt: NOW,
+            role: 'user', settings: { locale: 'en' }, createdAt: NOW,
         });
         expect(out.account).not.toBe(doc);
         expect(JSON.parse(JSON.stringify(out))).toBeDefined();

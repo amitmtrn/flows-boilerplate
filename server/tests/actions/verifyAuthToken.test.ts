@@ -26,10 +26,19 @@ describe('verifyAuthToken', () => {
         expect(unsafe.firebase.verifyIdToken).toHaveBeenCalledWith('tok-1');
     });
 
-    it('reads the token from ?token= when there is no header', async () => {
+    it('answers 401 for a token in the query string (?token=) without the header', async () => {
         const { unsafe } = setup(jest.fn().mockResolvedValue(user));
-        await verifyAuthToken({ query: { token: 'tok-2' } }, unsafe);
-        expect(unsafe.firebase.verifyIdToken).toHaveBeenCalledWith('tok-2');
+        const data = { query: { token: 'tok-2' } };
+        await expect(verifyAuthToken(data, unsafe)).rejects.toMatchObject({ status: 401, message: 'missing authentication token' });
+        expect(unsafe.firebase.verifyIdToken).not.toHaveBeenCalled();
+    });
+
+    it('uses the header and ignores ?token= when both are sent', async () => {
+        const { unsafe } = setup(jest.fn().mockResolvedValue(user));
+        const data = { headers: { authorization: 'Bearer tok-1' }, query: { token: 'tok-2' } };
+        await verifyAuthToken(data, unsafe);
+        expect(unsafe.firebase.verifyIdToken).toHaveBeenCalledTimes(1);
+        expect(unsafe.firebase.verifyIdToken).toHaveBeenCalledWith('tok-1');
     });
 
     it('answers 401 and logs a warning when the firebase port rejects', async () => {

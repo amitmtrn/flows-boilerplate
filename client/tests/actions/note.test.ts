@@ -1,15 +1,15 @@
 /** The note actions one by one, each with only the ports it declares. */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { announceCreated } from '@/actions/note/announceCreated';
 import { assignIdempotencyKey } from '@/actions/note/assignIdempotencyKey';
 import { prepareNote } from '@/actions/note/prepareNote';
-import { revealNote } from '@/actions/note/revealNote';
+import { requestReveal } from '@/actions/note/requestReveal';
 import { rollbackAndExplain } from '@/actions/note/rollbackAndExplain';
 import { saveNoteOnServer } from '@/actions/note/saveNoteOnServer';
 import { showPending } from '@/actions/note/showPending';
 import { showSaved } from '@/actions/note/showSaved';
 import { queryKeys } from '@/lib/queryKeys';
-import { abortError, fakePorts, note } from '../support/fakePorts';
+import { fakePorts, note } from '../support/fakePorts';
 
 const trigger = <D,>(detail: D) => ({ event: 'note.submit', detail, runId: 'run-1', source: { flowId: 'note/submit_note' } });
 
@@ -98,21 +98,11 @@ describe('announceCreated', () => {
   });
 });
 
-describe('revealNote', () => {
-  it('focuses at once when the card is there', async () => {
+describe('requestReveal', () => {
+  it('records the id in the store and touches nothing else: no dom, no clock', () => {
     const t = fakePorts();
-    await expect(revealNote(trigger({ id: 'n9' }), t.ports)).resolves.toEqual({ noteId: 'n9', revealed: true });
+    expect(requestReveal(trigger({ id: 'n9' }), { store: t.ports.store })).toEqual({ noteId: 'n9' });
+    expect(t.state().noteUi.revealId).toBe('n9');
     expect(t.mocks.clock.sleep).not.toHaveBeenCalled();
-  });
-
-  it('stops waiting when the run is aborted', async () => {
-    const t = fakePorts();
-    const controller = new AbortController();
-    t.mocks.dom.scrollTo.mockReturnValue(false);
-    t.mocks.clock.sleep.mockImplementation(async () => { controller.abort(abortError('replaced')); });
-
-    await expect(revealNote(trigger({ id: 'n9' }), t.ports, { signal: controller.signal } as never)).rejects.toMatchObject({ name: 'AbortError', message: 'replaced' });
-    expect(t.mocks.dom.focus).not.toHaveBeenCalled();
-    expect(vi.mocked(t.mocks.dom.scrollTo)).toHaveBeenCalledTimes(1);
   });
 });

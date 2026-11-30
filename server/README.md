@@ -45,8 +45,8 @@ src/
     idempotency.ts      Mongo store for withIdempotency (TTL index)
   triggers/           interval.ts — archive sweep, opt-in via env
   types/              shared interfaces (type-only)
-tests/                jest: actions, lib, flows with fake ports, real HTTP on loopback,
-                      architecture self-scan, contracts check
+tests/                jest: actions, lib, infra (ports, the Account model), flows with fake ports,
+                      real HTTP on loopback, architecture self-scan, contracts check
 docs/recipes.md       how to add an endpoint, schemas, action, port, model, HOA, trigger
 static/               SPA assets; the client build lands here
 ```
@@ -57,15 +57,16 @@ static/               SPA assets; the client build lands here
 |---|---|---|---|
 | `GET` | `/api/health` | — | uptime, mongo state, firebase state |
 | `GET` | `/api/account` | ✔ | current account |
-| `PATCH` | `/api/account` | ✔ | `name`, `settings.locale`, `settings.theme` |
+| `PATCH` | `/api/account` | ✔ | `name`, `settings.locale` |
 | `GET` | `/api/notes` | ✔ | `?page&limit&archived&tag` |
 | `POST` | `/api/notes` | ✔ | `{ title, body?, tags? }` → 201; optional `Idempotency-Key` header |
 | `GET` | `/api/notes/:id` | ✔ | 404 when not yours |
 | `PUT` | `/api/notes/:id` | ✔ | `{ title?, body?, tags?, archived? }` |
 | `DELETE` | `/api/notes/:id` | ✔ | |
 
-Authenticated requests send `Authorization: Bearer <firebase-id-token>`. An account is provisioned
-automatically on first sign-in.
+Authenticated requests send `Authorization: Bearer <firebase-id-token>`. The header is the only
+place a token is read from: a token in the URL (`?token=`) is ignored and the request answers 401.
+An account is provisioned automatically on first sign-in.
 
 ## Contracts
 
@@ -76,13 +77,16 @@ route changes.
 
 ## Environment
 
-See [.env.example](./.env.example). `MONGODB_URI` is the only variable needed to boot;
+See [.env.example](./.env.example). The server boots once it can reach MongoDB at `MONGODB_URI`
+(read in `src/infra/mongo.ts`; default `mongodb://localhost:27017/flows-boilerplate`).
 `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` (or
-`GOOGLE_APPLICATION_CREDENTIALS`) are needed before any authenticated endpoint will work.
+`GOOGLE_APPLICATION_CREDENTIALS`), read in `src/infra/firebase.ts`, are needed before any
+authenticated endpoint will work.
 
-`src/infra/config.ts` also reads `PORT` (default 3000), `CORS_ORIGINS` (comma-separated),
-`RUN_ARCHIVE_SWEEP` (`true` starts the archive sweep) and `ARCHIVE_SWEEP_INTERVAL_MS` (default one
-hour).
+`src/infra/config.ts` reads `PORT` (default 3000), `CORS_ORIGINS` (comma-separated; default: the
+four local origins listed in `.env.example`), `RUN_ARCHIVE_SWEEP` (exactly `true` starts the archive
+sweep) and `ARCHIVE_SWEEP_INTERVAL_MS` (default one hour). `src/infra/logger.ts` reads `LOG_LEVEL`
+(default `debug`, `info` in production) and `NODE_ENV` (`production` switches to JSON log lines).
 
 ## Tests
 

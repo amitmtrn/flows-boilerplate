@@ -18,7 +18,7 @@ describe('toAccountResponse', () => {
         const out = toAccountResponse(doc);
         expect(out).toEqual({
             _id: 'a'.repeat(24), email: 'ada@example.com', name: 'Ada', photoURL: null,
-            role: 'user', settings: { locale: 'en', theme: 'system' }, createdAt: NOW,
+            role: 'user', settings: { locale: 'en' }, createdAt: NOW,
         });
         expect(out).not.toHaveProperty('firebaseUid');
         expect(out).not.toHaveProperty('lastSeenIp');

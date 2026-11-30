@@ -122,7 +122,7 @@ there. Do not author from scratch when an equivalent exists.
 |---|---|
 | Server data (notes, account) | **TanStack Query** via a hook in `src/hooks/` |
 | Is my command still running? Did it fail? | `useFlowStatus('<event>')` (the `flows` slice, written by the dom trigger). Never a hand-made loading flag. |
-| What a UI flow is in the middle of (saves in flight, optimistic rows) | A slice the flow's actions write through the `store` port (`noteUi`) |
+| What a UI flow is in the middle of (saves in flight, optimistic rows, the note to focus) | A slice the flow's actions write through the `store` port (`noteUi`) |
 | Auth session | `AuthProvider` / `useAuth` |
 | Cross-cutting client state | **Redux Toolkit** slice in `src/store/slices/` |
 | One component's own state | `useState` in that component |
