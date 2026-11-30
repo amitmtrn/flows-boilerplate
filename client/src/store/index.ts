@@ -1,5 +1,7 @@
 import { configureStore, combineReducers, createAction, type Action } from '@reduxjs/toolkit';
 import accountReducer from './slices/accountSlice';
+import bookingUiReducer from './slices/bookingUiSlice';
+import flowsReducer from './slices/flowsSlice';
 import uiReducer from './slices/uiSlice';
 
 /**
@@ -12,6 +14,9 @@ export const resetApp = createAction('RESET_APP');
 const appReducer = combineReducers({
   account: accountReducer,
   ui: uiReducer,
+  // Status of every UI flow run, fed by the dom trigger (triggers/dom.ts).
+  flows: flowsReducer,
+  bookingUi: bookingUiReducer,
 });
 
 const rootReducer = (state: ReturnType<typeof appReducer> | undefined, action: Action) => {
@@ -25,9 +30,11 @@ const rootReducer = (state: ReturnType<typeof appReducer> | undefined, action: A
   return appReducer(state, action);
 };
 
-export const store = configureStore({
-  reducer: rootReducer,
-});
+/** A fresh store. The app uses the `store` singleton below; tests build their own. */
+export const createAppStore = () => configureStore({ reducer: rootReducer });
 
+export const store = createAppStore();
+
+export type AppStore = typeof store;
 export type RootState = ReturnType<typeof store.getState>;
 export type AppDispatch = typeof store.dispatch;

@@ -18,4 +18,8 @@ export const queryKeys = {
     details: () => [...queryKeys.notes.all, 'detail'] as const,
     detail: (id: string) => [...queryKeys.notes.details(), id] as const,
   },
+  bookings: {
+    all: ['bookings'] as const,
+    list: () => [...queryKeys.bookings.all, 'list'] as const,
+  },
 } as const;
