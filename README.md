@@ -39,8 +39,11 @@ Authenticated endpoints need the `FIREBASE_*` variables on both sides.
 | `npm run build` | build the client into `server/static`, then compile the server |
 | `npm start` | run the production build — SPA and API on one origin, port 3000 |
 | `npm run lint` | eslint the client |
-| `npm test` | server unit tests and the architecture self-scan (offline, no database) |
-| `npm run typecheck` | `tsc --noEmit` on the server |
+| `npm test` | server tests (Jest, incl. the architecture self-scan) then client tests (Vitest); offline, no database |
+| `npm run typecheck` | `tsc --noEmit` on the server and the client |
+| `npm run contracts` / `contracts:check` | generate `client/src/infra/contracts.gen.ts` from the server flows / fail when it is stale |
+| `npm run events` / `events:check` | generate `client/src/events/events.gen.ts` from the client flows / fail when it is stale |
+| `npm run size` | build the client in memory and check the gzip budget of the UI-flows runtime chunk |
 | `npm run seed` | insert a demo account and notes |
 | `npm run migrate` | run pending migrations (recorded in the `migrations` collection) |
 | `npm run mobile -- android\|ios [--prod]` | build the web bundle and `cap sync` |
@@ -69,7 +72,13 @@ flows-boilerplate/
 │   ├── docs/recipes.md   step-by-step recipes (add endpoint / action / port / model / HOA)
 │   └── static/           the client build lands here
 └── client/
-    └── src/components/{atoms,molecules,organisms,templates}, pages, hooks, lib, store, i18n
+    ├── src/components/{atoms,molecules,organisms,templates}, pages, hooks, lib, store, i18n
+    ├── src/flows/        UI flows, run by DOM events (flows:domain.verb)
+    ├── src/actions/      UI actions — I/O only through `unsafe` ports
+    ├── src/infra/        ports (server, store, cache, dom, …) + contracts.gen.ts
+    ├── src/triggers/     dom trigger: start/stop, route scoping
+    ├── src/events/       events.gen.ts (generated) + the typed emitter
+    └── tests/            vitest: lib, infra, actions, flows, trigger, contracts, one organism
 ```
 
 ## Architecture in one paragraph each
@@ -91,6 +100,49 @@ auto-prefixed with `/api/`; **HttpTrigger must be given `{}` as its unsafe**) ar
 downward, so a component's layer tells you exactly what it is allowed to touch. Server data lives
 in TanStack Query, never mirrored into Redux. All API traffic goes through one client that attaches
 the Firebase token and retries once on 401. Rules in [client/AGENTS.md](./client/AGENTS.md).
+
+## UI flows: the booking example
+
+The client runs flows too. A component dispatches a DOM event, a UI flow (same engine, the browser
+entry `@codeinkit/flows/core`) reacts, calls a server flow through a typed port, and continues.
+
+```
+BookingForm ── flows:booking.submit ──▶ document ──▶ DomTrigger ──▶ booking/submit_booking (UI flow)
+                                                                        │ unsafe.server.call('booking/create_booking')
+                                                                        ▼
+                                                     POST /api/bookings ──▶ booking/create_booking (server flow)
+```
+
+| Piece | Where |
+|---|---|
+| UI flows (FLOW MAP header on each) | `client/src/flows/`: `booking/submit_booking`, `booking/confirm_booking`, `booking/reveal_booking`, `app/init` |
+| UI actions: I/O only through `unsafe` ports | `client/src/actions/` |
+| Ports, frozen on `new Flows({ ports })` | `client/src/infra/` (`store`, `cache`, `server`, `dom`, `nav`, `toast`, `storage`, `clock`, `ids`, `log`, `monitor`) |
+| Trigger: started once in `main.tsx`, route scoping (`<FlowScope prefix="booking/">`), run status → `flows` slice | `client/src/triggers/` |
+| Components: organisms emit with `useEmit`, read status with `useFlowStatus` | `client/src/components/`, `client/src/pages/Booking.tsx` (`/bookings`) |
+| Server flows with zod `input` / `output` exports | `server/src/flows/booking/`, `server/src/flows/jobs/` |
+
+What it shows:
+
+- **Events are the contract.** `flows:` + `domain.verb`; commands in the present tense
+  (`booking.submit`), facts in the past tense (`booking.created`). The detail is validated at the
+  trigger by the flow's `input` schema; a bad detail never starts the flow.
+- **Typed end to end.** `npm run contracts` turns the server flows' `triggers` + zod schemas into
+  `contracts.gen.ts` (`server.call('booking/create_booking', { input })` is typed and routed by it);
+  `npm run events` turns the client flows' dom triggers into `events.gen.ts` (`UiEvents`,
+  `DocumentEventMap`). Both have a `:check` script and a test that fail when the file is stale.
+- **Safe retries.** The UI flow assigns an idempotency key, then
+  `withFallback(withRetry(withTimeout(createBookingOnServer)), rollbackAndExplain)`; the server
+  wraps the write in `withIdempotency` (Mongo store, 24 h TTL), so a retry never books twice.
+- **Long-running work.** `POST /api/bookings/:id/confirm` answers `202 { jobId }`; the UI flow
+  follows the job on `GET /api/jobs/:id/events` (SSE read with `fetch`, so the `Authorization`
+  header is sent; `Last-Event-ID` resume; polling `GET /api/jobs/:id` as fallback), and `app/init`
+  re-attaches to it after a reload. The job store is in memory: one server process only (see
+  `server/src/infra/jobs.ts` for what several instances need).
+- **Abort is not failure.** Leaving the page aborts the route's flows: the run is `cancelled`, no
+  fallback runs.
+
+The server flows still do all auth and validation; a UI flow is UX only.
 
 ## Environment
 
@@ -120,13 +172,17 @@ by design.
 
 ## Dependencies and status
 
-The server depends on `@codeinkit/flows@4.0.0-alpha.0` and `@codeinkit/flows-hoa@0.1.0-alpha.0`,
-pinned exactly (both are alpha releases published under the `next` tag). Upgrade them on purpose:
+The server and the client depend on `@codeinkit/flows@4.0.0-alpha.1` and
+`@codeinkit/flows-hoa@0.2.0-alpha.0`, the client also on `@codeinkit/dom-trigger@0.1.0-alpha.0`,
+all pinned exactly (alpha releases published under the `next` tag). The server uses
+`@codeinkit/http-trigger@2.0.0`. Upgrade them on purpose:
 alpha versions may change.
 
 ## Tests
 
-`npm test` runs the server's Jest suite. It needs no database, network or Firebase: actions are
-tested with plain fakes for the ports they declare, flows are executed with `new Flows({ ports })`
-and fake ports, and `tests/architecture.test.ts` scans `server/src` for rule violations. The client
-has no tests set up.
+`npm test` runs the server's Jest suite, then the client's Vitest suite. Neither needs a database,
+the network or Firebase: actions are tested with plain fakes for the ports they declare, flows are
+executed with `new Flows({ ports })` and fake ports, and `tests/architecture.test.ts` scans
+`server/src` for rule violations. On the client, flows, actions, lib and infra run in plain Node
+(the dom trigger listens on an `EventTarget`); only the organism and boot tests use jsdom. One
+server test talks real HTTP, on a loopback port, to prove the SSE route.

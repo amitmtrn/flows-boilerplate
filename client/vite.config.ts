@@ -25,6 +25,8 @@ export default defineConfig(() => ({
           'vendor-firebase': ['firebase/app', 'firebase/auth'],
           'vendor-state': ['@reduxjs/toolkit', 'react-redux', '@tanstack/react-query'],
           'vendor-i18n': ['i18next', 'react-i18next'],
+          // The UI-flows runtime in its own chunk: `npm run size` checks its gzip size against a budget.
+          'vendor-flows': ['@codeinkit/flows/core', '@codeinkit/dom-trigger', '@codeinkit/flows-hoa'],
         },
       },
     },

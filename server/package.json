@@ -13,16 +13,19 @@
     "start": "NODE_NO_WARNINGS=1 node -r dotenv/config dist/index.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "jest",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "contracts": "node ../scripts/run-in-server.mjs codegen/contracts.ts",
+    "contracts:check": "node ../scripts/run-in-server.mjs codegen/contracts.ts --check"
   },
   "dependencies": {
-    "@codeinkit/flows": "4.0.0-alpha.0",
-    "@codeinkit/flows-hoa": "0.1.0-alpha.0",
-    "@codeinkit/http-trigger": "^1.1.1",
+    "@codeinkit/flows": "4.0.0-alpha.1",
+    "@codeinkit/flows-hoa": "0.2.0-alpha.0",
+    "@codeinkit/http-trigger": "2.0.0",
     "dotenv": "^16.4.5",
     "firebase-admin": "^13.4.0",
     "mongoose": "^8.15.1",
-    "winston": "^3.19.0"
+    "winston": "^3.19.0",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",

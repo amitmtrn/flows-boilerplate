@@ -1,0 +1,139 @@
+/** The dom trigger wiring (triggers/dom.ts): status → store, route scoping, concurrency, stop. */
+import { describe, expect, it, vi } from 'vitest';
+import { getRunTarget, scopeFlows, startDomTrigger } from '@/triggers/dom';
+import flowsReducer, { flowStatusChanged, selectFlowStatus } from '@/store/slices/flowsSlice';
+import { deferred, fakePorts, flush } from '../support/fakePorts';
+import { flowModules, startRuntime } from '../support/runtime';
+
+describe('flows registration', () => {
+  it('registers every flow file under its path, with structured cloning between actions', async () => {
+    const fakes = fakePorts();
+    const { runtime } = startRuntime(fakes);
+    const names = Object.keys(flowModules).map((k) => k.replace('/src/flows/', '').replace('.ts', '')).sort();
+    expect(names).toEqual(['app/init', 'booking/confirm_booking', 'booking/reveal_booking', 'booking/submit_booking']);
+
+    // `undefined` survives structuredClone (JSON would drop the key).
+    runtime.flows.register('probe', [(d: object) => ({ ...d, kept: undefined, at: new Date(0) }), (d: object) => ({ keys: Object.keys(d), isDate: (d as { at: unknown }).at instanceof Date })]);
+    await expect(runtime.flows.execute('probe', {}, {})).resolves.toMatchObject({ keys: expect.arrayContaining(['kept', 'at']), isDate: true });
+  });
+
+  it('freezes the ports: an action cannot replace one', () => {
+    const fakes = fakePorts();
+    startRuntime(fakes);
+    expect(Object.isFrozen(fakes.ports)).toBe(true);
+    expect(() => { (fakes.ports as { toast: unknown }).toast = null; }).toThrow(TypeError);
+  });
+});
+
+describe('route scoping', () => {
+  it('booking/* flows listen only while a scope is held; app/init always does', async () => {
+    const fakes = fakePorts();
+    const t = startRuntime(fakes, { scope: false });
+
+    expect(t.emit('booking.submit', { date: '2030-01-15', guests: 2 })).toBe(false);
+    expect(t.emit('booking.confirm', { id: 'b1' })).toBe(false);
+    expect(t.emit('app.boot', {})).toBe(true);
+    await flush();
+    expect(fakes.mocks.server.call).not.toHaveBeenCalled();
+
+    const release = t.runtime.scope('booking/');
+    expect(t.emit('booking.confirm', { id: '' })).toBe(true); // handled (and rejected as invalid)
+    release();
+    expect(t.emit('booking.confirm', { id: '' })).toBe(false);
+  });
+
+  it('counts holders (StrictMode mounts twice) and releasing twice is harmless', () => {
+    const fakes = fakePorts();
+    const t = startRuntime(fakes, { scope: false });
+    const first = scopeFlows('booking/');
+    const second = scopeFlows('booking/');
+
+    first();
+    first();
+    expect(t.emit('booking.confirm', { id: '' })).toBe(true);
+    second();
+    expect(t.emit('booking.confirm', { id: '' })).toBe(false);
+
+    // Mount again after a full release.
+    const third = scopeFlows('booking/');
+    expect(t.emit('booking.confirm', { id: '' })).toBe(true);
+    third();
+  });
+});
+
+describe('status → store', () => {
+  it('writes { status, runId, flowId, error } per event; an error is serialized and reported', async () => {
+    const fakes = fakePorts();
+    const t = startRuntime(fakes);
+    fakes.mocks.dom.scrollTo.mockImplementation(() => { throw Object.assign(new Error('no layout'), { code: 'E_DOM' }); });
+
+    t.emit('booking.created', { id: 'b1' });
+    await flush();
+
+    expect(t.statusOf('booking.created')).toEqual({
+      status: 'error', runId: 'id-1', flowId: 'booking/reveal_booking', error: { name: 'Error', message: 'no layout', code: 'E_DOM' },
+    });
+    expect(fakes.mocks.monitor.captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ status: 'error', flowId: 'booking/reveal_booking' }));
+    expect(selectFlowStatus({ flows: fakes.state().flows }, 'booking.confirmed')).toBeUndefined();
+  });
+
+  it('the slice ignores `dropped`, so a double click cannot hide a running flow', () => {
+    const running = flowsReducer(undefined, flowStatusChanged({ event: 'a.b', flowId: 'f', status: 'running', runId: 'r1', error: null }));
+    const after = flowsReducer(running, flowStatusChanged({ event: 'a.b', flowId: 'f', status: 'dropped', runId: 'r2', error: null }));
+    expect(after.byEvent['a.b']).toEqual({ status: 'running', runId: 'r1', flowId: 'f', error: null });
+  });
+});
+
+describe('concurrency: latest', () => {
+  it('a newer fact aborts the run of the older one (booking/reveal_booking)', async () => {
+    const fakes = fakePorts();
+    const t = startRuntime(fakes);
+    const wait = deferred();
+    fakes.mocks.dom.scrollTo.mockReturnValueOnce(false); // first run: the row is not there yet, so it waits
+    fakes.mocks.clock.sleep.mockReturnValueOnce(wait.promise);
+
+    t.emit('booking.created', { id: 'b1' });
+    await flush();
+    t.emit('booking.created', { id: 'b2' });
+    wait.resolve();
+    await flush();
+
+    expect(t.names('booking.created')).toEqual(['running', 'cancelled', 'running', 'done']);
+    expect(fakes.mocks.dom.focus.mock.calls).toEqual([['b2']]);
+    expect(t.statusOf('booking.created')).toMatchObject({ status: 'done', runId: 'id-2' });
+  });
+});
+
+describe('stop (HMR dispose)', () => {
+  it('removes the listeners, aborts running flows and stops writing to the store', async () => {
+    const fakes = fakePorts();
+    const t = startRuntime(fakes);
+    fakes.mocks.storage.set('flows:booking.pendingConfirm', { jobId: 'j1', bookingId: 'b1' });
+    fakes.mocks.server.watch.mockImplementation((_id: string, o: { signal: AbortSignal }) => new Promise((_r, reject) => {
+      o.signal.addEventListener('abort', () => reject(o.signal.reason));
+    }));
+
+    t.emit('app.boot', {});
+    await flush();
+    const dispatch = vi.spyOn(fakes.store, 'dispatch');
+
+    t.runtime.stop();
+    await flush();
+
+    expect(fakes.mocks.server.watch.mock.calls[0]![1].signal.aborted).toBe(true);
+    expect(t.names('app.boot')).toEqual(['running', 'cancelled']);
+    expect(t.emit('app.boot', {})).toBe(false);
+    expect(scopeFlows('booking/')).toBeTypeOf('function'); // no runtime: a no-op release
+    expect(getRunTarget('id-1')).toBeNull();
+    // The cancelled status itself is delivered before the listener goes away; nothing after it.
+    expect(dispatch.mock.calls.every(([action]) => (action as { type: string }).type === 'flows/flowStatusChanged')).toBe(true);
+  });
+
+  it('starting again replaces the previous runtime', () => {
+    const first = startRuntime(fakePorts());
+    const stop = vi.spyOn(first.runtime.trigger, 'stop');
+    const second = startDomTrigger({ ports: fakePorts().ports, modules: flowModules, base: '/src/flows', target: new EventTarget() });
+    expect(stop).toHaveBeenCalled();
+    second.stop();
+  });
+});

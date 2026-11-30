@@ -8,7 +8,7 @@
  *      a fresh `unsafe.state`. Hooks attach timing/logging.
  *   3. `registerFolder(src/flows)` — every *.ts under src/flows becomes a flow named after its
  *      path (`note/create_note`).
- *   4. Start background interval triggers.
+ *   4. Start background triggers (interval sweep, job worker).
  *   5. Register HTTP routes and listen. http-trigger prefixes every route with /api/ and falls
  *      back to static/index.html for unmatched GETs, so the SPA and the API share one origin.
  */
@@ -19,6 +19,7 @@ import { bootPorts } from '@infra/boot';
 import { logger } from '@infra/logger';
 import { disconnectMongo } from '@infra/mongo';
 import { startArchiveSweep } from './src/triggers/interval';
+import { startJobWorker } from './src/triggers/jobs';
 
 (async () => {
     const ports = await bootPorts();
@@ -26,7 +27,7 @@ import { startArchiveSweep } from './src/triggers/interval';
     const actionStartTimes = new Map<string, number>();
 
     const actionKey = (data: any): string =>
-        `${data.actionFn?.name}:${data.input?.requestId ?? data.output?.requestId}`;
+        `${data.runId}:${data.i}:${data.actionFn?.name}`;
 
     flows.hook(SupportedHooks.EXCEPTION, (data: any) => {
         ports.log.error('flow action threw', {
@@ -34,6 +35,8 @@ import { startArchiveSweep } from './src/triggers/interval';
             actionName: data.actionFn?.name,
             message: data.error?.message,
             status: (data.error as any)?.status,
+            // Set by the client's server port: the runId of the UI flow that made the call.
+            trace: data.input?.headers?.['x-flow-trace'],
         });
     });
 
@@ -74,11 +77,16 @@ import { startArchiveSweep } from './src/triggers/interval';
     }]);
 
     startArchiveSweep(flows, ports);
+    startJobWorker(flows, ports);
 
     const corsOptions = {
         origin: ports.config.corsOrigins(),
         methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-        allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'Locale'],
+        allowedHeaders: [
+            'Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'Locale',
+            // UI flows: idempotent writes, run tracing and SSE resume (see client/src/infra/serverPort.ts).
+            'Idempotency-Key', 'X-Flow-Trace', 'Last-Event-ID', 'Cache-Control',
+        ],
         credentials: true,
         maxAge: 86400,
     };
@@ -87,7 +95,8 @@ import { startArchiveSweep } from './src/triggers/interval';
     // `flows.execute(name, data, { ...unsafe, req, res })`, and Flows v4 throws
     // `unsafe key "x" collides with a port` when that scope contains a port key. Ports belong
     // only on `new Flows({ ports })`.
-    const httpTrigger = new HttpTrigger(flows, {}, corsOptions, path.join(__dirname, 'static'));
+    // http-trigger 2.x takes an options object (the positional 1.x form is deprecated).
+    const httpTrigger = new HttpTrigger(flows, {}, { cors: corsOptions, staticPath: path.join(__dirname, 'static') });
     await httpTrigger.registerFolder(flowsDir);
 
     const port = ports.config.port();

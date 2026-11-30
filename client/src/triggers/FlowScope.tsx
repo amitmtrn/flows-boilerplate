@@ -1,0 +1,20 @@
+import { useEffect, type ReactNode } from 'react';
+import { scopeFlows } from '@/triggers/dom';
+
+interface FlowScopeProps {
+  /** Flow-id prefix, e.g. `booking/`: every flow under it listens only while this is mounted. */
+  prefix: string;
+  children: ReactNode;
+}
+
+/**
+ * Route scoping for UI flows. A page wraps its content in `<FlowScope prefix="booking/">`:
+ * on mount the dom triggers of `booking/*` are attached, on unmount they are removed and their
+ * running flows are aborted (status `cancelled`, not an error). StrictMode's
+ * mount → unmount → mount is safe: scopes are counted, and attaching again is cheap.
+ */
+export function FlowScope({ prefix, children }: FlowScopeProps) {
+  useEffect(() => scopeFlows(prefix), [prefix]);
+
+  return <>{children}</>;
+}

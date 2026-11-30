@@ -15,9 +15,16 @@
     "start": "npm --prefix server start",
     "mobile": "node scripts/mobile.mjs",
     "lint": "npm --prefix client run lint",
-    "typecheck": "npm --prefix server exec -- tsc --noEmit -p tsconfig.json",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck",
     "seed": "node scripts/run-in-server.mjs db/seed.ts",
     "migrate": "node scripts/run-in-server.mjs db/migrate.ts",
-    "test": "npm --prefix server test"
+    "test": "npm --prefix server test && npm --prefix client test",
+    "test:server": "npm --prefix server test",
+    "test:client": "npm --prefix client test",
+    "contracts": "npm --prefix server run contracts",
+    "contracts:check": "npm --prefix server run contracts:check",
+    "events": "npm --prefix client run events",
+    "events:check": "npm --prefix client run events:check",
+    "size": "npm --prefix client run size"
   }
 }
