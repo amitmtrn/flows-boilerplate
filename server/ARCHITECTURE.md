@@ -3,7 +3,7 @@
 This server follows an **Action-Oriented Architecture** built on
 [`@codeinkit/flows`](https://www.npmjs.com/package/@codeinkit/flows) **v4** (ports) and
 [`@codeinkit/flows-hoa`](https://www.npmjs.com/package/@codeinkit/flows-hoa) (higher-order actions).
-Both are pinned to exact alpha versions in `package.json` (`4.0.0-alpha.0` and `0.1.0-alpha.0`).
+Both are pinned to exact alpha versions in `package.json` (`4.0.0-alpha.1` and `0.2.0-alpha.0`).
 
 > [!CAUTION]
 > The rules in this file are STRICT and MUST be followed without exception by all developers and

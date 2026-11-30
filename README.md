@@ -120,7 +120,7 @@ by design.
 
 ## Dependencies and status
 
-The server depends on `@codeinkit/flows@4.0.0-alpha.0` and `@codeinkit/flows-hoa@0.1.0-alpha.0`,
+The server depends on `@codeinkit/flows@4.0.0-alpha.1` and `@codeinkit/flows-hoa@0.2.0-alpha.0`,
 pinned exactly (both are alpha releases published under the `next` tag). Upgrade them on purpose:
 alpha versions may change.
 
