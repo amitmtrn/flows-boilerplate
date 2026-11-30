@@ -14,10 +14,6 @@
     @apply border-border;
   }
 
-  ::selection {
-    background-color: var(--halo);
-  }
-
   body {
     @apply bg-background text-foreground;
     /* Respect the notch/home-indicator on native builds (viewport-fit=cover in index.html). */

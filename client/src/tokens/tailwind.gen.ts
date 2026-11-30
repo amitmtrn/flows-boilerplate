@@ -2,12 +2,7 @@
 // Source: client/src/tokens/tokens.json.
 // Regenerate with `npm run tokens`; `npm run tokens:check` fails when this file is stale.
 
-/**
- * Tailwind `theme.extend.colors`.
- *   • shadcn names (`bg-background`, `text-muted-foreground`, `bg-primary/90`): opacity modifiers work.
- *   • `norn-*` (`text-norn-gold-text`, `bg-norn-added-tint`): the palette itself. No opacity modifiers:
- *     the tints are the translucent versions.
- */
+/** Tailwind `theme.extend.colors`: `bg-background`, `text-muted-foreground`, `bg-primary/90`, ... */
 export const tokenColors = {
   background: 'rgb(var(--background) / <alpha-value>)',
   foreground: 'rgb(var(--foreground) / <alpha-value>)',
@@ -21,37 +16,41 @@ export const tokenColors = {
   border: 'rgb(var(--border) / <alpha-value>)',
   input: 'rgb(var(--input) / <alpha-value>)',
   ring: 'rgb(var(--ring) / <alpha-value>)',
-  norn: {
-    bg: 'var(--bg)',
-    panel: 'var(--panel)',
-    'panel-2': 'var(--panel-2)',
-    line: 'var(--line)',
-    text: 'var(--text)',
-    dim: 'var(--dim)',
-    gold: 'var(--gold)',
-    'gold-text': 'var(--gold-text)',
-    added: 'var(--added)',
-    'added-text': 'var(--added-text)',
-    changed: 'var(--changed)',
-    'changed-text': 'var(--changed-text)',
-    error: 'var(--error)',
-    'error-text': 'var(--error-text)',
-    'on-error': 'var(--on-error)',
-    'moved-text': 'var(--moved-text)',
-    'gold-tint': 'var(--gold-tint)',
-    'added-tint': 'var(--added-tint)',
-    'changed-tint': 'var(--changed-tint)',
-    'error-tint': 'var(--error-tint)',
-    focus: 'var(--focus)',
-    halo: 'var(--halo)',
-    shadow: 'var(--shadow)',
-    scrim: 'var(--scrim)',
-  },
+  overlay: 'var(--overlay)',
 } as const;
 
-/** Tailwind `theme.extend.borderRadius`. */
+/** Tailwind `theme.extend.fontFamily`: `font-sans`, `font-mono`. */
+export const tokenFonts = {
+  sans: 'var(--font-sans)',
+  mono: 'var(--font-mono)',
+} as const;
+
+/** Tailwind `theme.extend.spacing`: `p-4`, `gap-2`, `h-10`, ... (keys not listed here keep the Tailwind default). */
+export const tokenSpacing = {
+  '0': 'var(--space-0)',
+  '1': 'var(--space-1)',
+  '2': 'var(--space-2)',
+  '3': 'var(--space-3)',
+  '4': 'var(--space-4)',
+  '5': 'var(--space-5)',
+  '6': 'var(--space-6)',
+  '8': 'var(--space-8)',
+  '10': 'var(--space-10)',
+  '12': 'var(--space-12)',
+  '16': 'var(--space-16)',
+  '20': 'var(--space-20)',
+  '24': 'var(--space-24)',
+  '0.5': 'var(--space-0-5)',
+  '1.5': 'var(--space-1-5)',
+  '2.5': 'var(--space-2-5)',
+  '3.5': 'var(--space-3-5)',
+} as const;
+
+/** Tailwind `theme.extend.borderRadius`: `rounded-sm`, `rounded-md`, `rounded-lg`, ... */
 export const tokenRadius = {
-  lg: 'var(--radius)',
-  md: 'calc(var(--radius) - 2px)',
-  sm: 'calc(var(--radius) - 4px)',
+  sm: 'var(--radius-sm)',
+  md: 'var(--radius-md)',
+  lg: 'var(--radius-lg)',
+  xl: 'var(--radius-xl)',
+  full: 'var(--radius-full)',
 } as const;

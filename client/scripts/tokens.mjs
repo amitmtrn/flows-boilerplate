@@ -2,12 +2,14 @@
 /**
  * Design tokens generator.
  *
- * Source:  src/tokens/tokens.json (W3C Design Tokens format: `$value`, `$type`, groups; the dark
- *          value of a colour is `$extensions["com.codeinkit.modes"].dark`).
- * Output:  src/tokens/tokens.gen.css    CSS variables: light on `:root`, dark for
- *                                       `prefers-color-scheme: dark` (unless `data-theme="light"`)
- *                                       and for `data-theme="dark"`. Both dark blocks are identical.
- *          src/tokens/tailwind.gen.ts   the Tailwind theme extension (colours and radius).
+ * Source:  src/tokens/tokens.json (W3C Design Tokens format: `$value`, `$type`, groups):
+ *            color     the palette
+ *            shadcn    the names shadcn/ui components use, as aliases of the palette
+ *            font      font stacks
+ *            spacing   spacing scale
+ *            radius    corner radius scale
+ * Output:  src/tokens/tokens.gen.css    the CSS variables, on `:root`
+ *          src/tokens/tailwind.gen.ts   the Tailwind theme extension
  *
  * Run (from client/):   npm run tokens          write both files
  *                       npm run tokens:check    exit 1 when a file on disk is stale (CI)
@@ -23,9 +25,10 @@ export const TOKENS_FILE = path.resolve(HERE, '../src/tokens/tokens.json');
 export const CSS_FILE = path.resolve(HERE, '../src/tokens/tokens.gen.css');
 export const TAILWIND_FILE = path.resolve(HERE, '../src/tokens/tailwind.gen.ts');
 
-const MODES = 'com.codeinkit.modes';
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const ALIAS = /^\{([a-z0-9-]+)\.([a-z0-9-]+)\}$/;
+const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const GENERIC_FAMILIES = ['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded'];
 
 const HEADER = [
   'GENERATED FILE - DO NOT EDIT.',
@@ -34,49 +37,60 @@ const HEADER = [
 ];
 
 /** The tokens of a group, in file order (keys starting with `$` are the group's own metadata). */
-function entries(group) {
-  return Object.entries(group ?? {}).filter(([name]) => !name.startsWith('$'));
+function entries(group, groupName) {
+  return Object.entries(group ?? {}).filter(([name]) => !name.startsWith('$')).map(([name, token]) => {
+    if (!NAME.test(name)) throw new Error(`${groupName}.${name}: a token name is lowercase letters, digits and dashes`);
+    if (token?.$value === undefined) throw new Error(`${groupName}.${name}: needs a $value`);
+    return [name, token];
+  });
 }
 
-/** `"#F4EFE4"` → `"244 239 228"`: space-separated channels for `rgb(var(--x) / <alpha-value>)`. */
-function channels(hex, where) {
-  if (!HEX.test(hex)) throw new Error(`${where}: "${hex}" is not a 6-digit hex colour, so it has no RGB channels`);
+/** `"#FAFAFA"` → `"250 250 250"`: space-separated channels for `rgb(var(--x) / <alpha-value>)`. */
+function channels(hex) {
   return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
+}
+
+/** `['system-ui', 'Segoe UI']` → `system-ui, "Segoe UI"`. */
+function fontStack(value, where) {
+  if (!Array.isArray(value) || value.length === 0 || value.some((family) => typeof family !== 'string')) throw new Error(`${where}: a fontFamily $value is a list of family names`);
+  return value.map((family) => (GENERIC_FAMILIES.includes(family) || /^[a-zA-Z-]+$/.test(family) ? family : `"${family}"`)).join(', ');
 }
 
 /**
  * The resolved model:
- *   palette   [{ name, light, dark }]          the Norn Thread colours, as written
- *   semantic  [{ name, ref, light, dark }]     the shadcn variables, as RGB channels of `ref`
- *   radius    string
+ *   palette   [{ name, value }]                   --color-<name>
+ *   semantic  [{ name, ref, value, opaque }]      --<name>: RGB channels of an opaque colour (else the colour itself)
+ *   fonts     [{ name, value }]                   --font-<name>
+ *   spacing   [{ name, key, value }]              --space-<name>; `key` is the Tailwind key ("0-5" → "0.5")
+ *   radius    [{ name, value }]                   --radius-<name>
  */
 export function resolveTokens(tokens) {
-  const palette = entries(tokens.color).map(([name, token]) => {
-    const dark = token.$extensions?.[MODES]?.dark;
-    if (typeof token.$value !== 'string' || typeof dark !== 'string') throw new Error(`color.${name}: needs a $value (light) and a ${MODES}.dark value`);
-    return { name, light: token.$value, dark };
+  const palette = entries(tokens.color, 'color').map(([name, token]) => {
+    if (typeof token.$value !== 'string') throw new Error(`color.${name}: a colour $value is a string`);
+    return { name, value: token.$value };
   });
   const byName = new Map(palette.map((p) => [p.name, p]));
 
-  const semantic = entries(tokens.shadcn).map(([name, token]) => {
+  const semantic = entries(tokens.shadcn, 'shadcn').map(([name, token]) => {
     const match = ALIAS.exec(token.$value);
     const target = match && match[1] === 'color' ? byName.get(match[2]) : undefined;
-    if (!target) throw new Error(`shadcn.${name}: "${token.$value}" must be an alias of a colour token, like "{color.bg}"`);
-    if (byName.has(name)) throw new Error(`shadcn.${name}: the name is already a colour token`);
-    return { name, ref: target.name, light: channels(target.light, `shadcn.${name} (light)`), dark: channels(target.dark, `shadcn.${name} (dark)`) };
+    if (!target) throw new Error(`shadcn.${name}: "${token.$value}" must be an alias of a colour token, like "{color.background}"`);
+    const opaque = HEX.test(target.value);
+    return { name, ref: target.name, opaque, value: opaque ? channels(target.value) : `var(--color-${target.name})` };
   });
 
-  if (typeof tokens.radius?.$value !== 'string') throw new Error('radius: needs a $value');
-  return { palette, semantic, radius: tokens.radius.$value };
-}
+  const dimension = (group) => entries(tokens[group], group).map(([name, token]) => {
+    if (typeof token.$value !== 'string') throw new Error(`${group}.${name}: a dimension $value is a string like "0.5rem"`);
+    return { name, value: token.$value };
+  });
 
-function declarations(model, mode, indent) {
-  return [
-    `${indent}color-scheme: ${mode};`,
-    ...model.palette.map((p) => `${indent}--${p.name}: ${p[mode]};`),
-    ...model.semantic.map((s) => `${indent}--${s.name}: ${s[mode]}; /* ${s.ref} */`),
-    ...(mode === 'light' ? [`${indent}--radius: ${model.radius};`] : []),
-  ];
+  return {
+    palette,
+    semantic,
+    fonts: entries(tokens.font, 'font').map(([name, token]) => ({ name, value: fontStack(token.$value, `font.${name}`) })),
+    spacing: dimension('spacing').map((s) => ({ ...s, key: s.name.replace('-', '.') })),
+    radius: dimension('radius'),
+  };
 }
 
 export function renderCss(tokens) {
@@ -85,19 +99,17 @@ export function renderCss(tokens) {
     '/*',
     ...HEADER.map((line) => ` * ${line}`),
     ' *',
-    ' * Norn Thread colours are written as they are (`var(--gold)`). The shadcn variables are RGB',
-    ' * channels of the colour named in the comment, for `rgb(var(--primary) / <alpha-value>)`.',
+    ' * --color-*   the palette, as written in tokens.json',
+    ' * the rest    the names components use; an opaque colour is written as RGB channels of the',
+    ' *             palette colour named in the comment, for `rgb(var(--primary) / <alpha-value>)`',
     ' */',
     ':root {',
-    ...declarations(model, 'light', '  '),
-    '}',
-    '@media (prefers-color-scheme: dark) {',
-    '  :root:not([data-theme="light"]) {',
-    ...declarations(model, 'dark', '    '),
-    '  }',
-    '}',
-    ':root[data-theme="dark"] {',
-    ...declarations(model, 'dark', '  '),
+    '  color-scheme: light;',
+    ...model.palette.map((p) => `  --color-${p.name}: ${p.value};`),
+    ...model.semantic.map((s) => `  --${s.name}: ${s.value};${s.opaque ? ` /* ${s.ref} */` : ''}`),
+    ...model.fonts.map((f) => `  --font-${f.name}: ${f.value};`),
+    ...model.spacing.map((s) => `  --space-${s.name}: ${s.value};`),
+    ...model.radius.map((r) => `  --radius-${r.name}: ${r.value};`),
     '}',
     '',
   ].join('\n');
@@ -106,40 +118,27 @@ export function renderCss(tokens) {
 export function renderTailwind(tokens) {
   const model = resolveTokens(tokens);
   const names = new Set(model.semantic.map((s) => s.name));
-  const channel = (name) => `'rgb(var(--${name}) / <alpha-value>)'`;
+  const byName = new Map(model.semantic.map((s) => [s.name, s]));
+  const colour = (name) => (byName.get(name).opaque ? `'rgb(var(--${name}) / <alpha-value>)'` : `'var(--${name})'`);
   const key = (name) => (/^[a-z][a-zA-Z0-9]*$/.test(name) ? name : `'${name}'`);
 
   // `card` + `card-foreground` → card: { DEFAULT, foreground }, the shape shadcn components expect.
-  const semantic = [];
+  const colours = [];
   for (const { name } of model.semantic) {
     if (name.endsWith('-foreground') && names.has(name.slice(0, -'-foreground'.length))) continue;
-    semantic.push(names.has(`${name}-foreground`)
-      ? `  ${key(name)}: { DEFAULT: ${channel(name)}, foreground: ${channel(`${name}-foreground`)} },`
-      : `  ${key(name)}: ${channel(name)},`);
+    colours.push(names.has(`${name}-foreground`)
+      ? `  ${key(name)}: { DEFAULT: ${colour(name)}, foreground: ${colour(`${name}-foreground`)} },`
+      : `  ${key(name)}: ${colour(name)},`);
   }
+
+  const block = (comment, constant, lines) => ['', `/** ${comment} */`, `export const ${constant} = {`, ...lines, '} as const;'];
 
   return [
     ...HEADER.map((line) => `// ${line}`),
-    '',
-    '/**',
-    ' * Tailwind `theme.extend.colors`.',
-    ' *   • shadcn names (`bg-background`, `text-muted-foreground`, `bg-primary/90`): opacity modifiers work.',
-    ' *   • `norn-*` (`text-norn-gold-text`, `bg-norn-added-tint`): the palette itself. No opacity modifiers:',
-    ' *     the tints are the translucent versions.',
-    ' */',
-    'export const tokenColors = {',
-    ...semantic,
-    '  norn: {',
-    ...model.palette.map((p) => `    ${key(p.name)}: 'var(--${p.name})',`),
-    '  },',
-    '} as const;',
-    '',
-    '/** Tailwind `theme.extend.borderRadius`. */',
-    'export const tokenRadius = {',
-    "  lg: 'var(--radius)',",
-    "  md: 'calc(var(--radius) - 2px)',",
-    "  sm: 'calc(var(--radius) - 4px)',",
-    '} as const;',
+    ...block('Tailwind `theme.extend.colors`: `bg-background`, `text-muted-foreground`, `bg-primary/90`, ...', 'tokenColors', colours),
+    ...block('Tailwind `theme.extend.fontFamily`: `font-sans`, `font-mono`.', 'tokenFonts', model.fonts.map((f) => `  ${key(f.name)}: 'var(--font-${f.name})',`)),
+    ...block('Tailwind `theme.extend.spacing`: `p-4`, `gap-2`, `h-10`, ... (keys not listed here keep the Tailwind default).', 'tokenSpacing', model.spacing.map((s) => `  '${s.key}': 'var(--space-${s.name})',`)),
+    ...block('Tailwind `theme.extend.borderRadius`: `rounded-sm`, `rounded-md`, `rounded-lg`, ...', 'tokenRadius', model.radius.map((r) => `  ${key(r.name)}: 'var(--radius-${r.name})',`)),
     '',
   ].join('\n');
 }
