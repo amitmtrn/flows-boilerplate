@@ -3,9 +3,10 @@ import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
+import { eslintLayerConfigs } from './scripts/uiLayers.mjs';
 
 export default tseslint.config(
-  { ignores: ['dist', 'android', 'ios'] },
+  { ignores: ['dist', 'android', 'ios', 'storybook-static'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],
@@ -33,4 +34,14 @@ export default tseslint.config(
       'react-refresh/only-export-components': 'off',
     },
   },
+  {
+    // A story file exports its meta and its stories: not components, and never hot-reloaded alone.
+    files: ['src/**/*.stories.tsx', 'src/storybook/**/*.tsx', '.storybook/**/*.tsx'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
+  // Layer boundaries (UI-001..004, UI-007, UIF-001), generated from the same table the UI ratchet
+  // scanner uses (scripts/uiLayers.mjs, tests/architecture.test.ts).
+  ...eslintLayerConfigs(),
 );

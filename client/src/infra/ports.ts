@@ -12,7 +12,6 @@ import { createAppDomPort, type DomPortOptions } from './domPort';
 import { createNavPort } from './navPort';
 import { createClockPort, createIdsPort, createLogPort, createMonitorPort } from './runtimePorts';
 import { createServerPort } from './serverPort';
-import { createStoragePort } from './storagePort';
 import { createStorePort } from './storePort';
 import { createToastPort } from './toastPort';
 import type { Ports } from './unsafe';
@@ -31,11 +30,10 @@ export function buildPorts(deps: PortDeps): Ports {
   return {
     store: createStorePort(deps.store),
     cache: createCachePort(deps.queryClient),
-    server: createServerPort({ request: authFetch, routes: serverRoutes, clock }),
+    server: createServerPort({ request: authFetch, routes: serverRoutes }),
     dom: createAppDomPort({ getRunTarget: deps.getRunTarget }),
     nav: createNavPort(deps.navigate),
     toast: createToastPort(),
-    storage: createStoragePort(),
     clock,
     ids: createIdsPort(),
     log: createLogPort({ debug: import.meta.env.DEV }),

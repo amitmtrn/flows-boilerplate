@@ -25,8 +25,7 @@ describe('contracts codegen', () => {
         const ids = collectContracts(modules).map((c) => c.flowId);
 
         expect(ids).toEqual([...ids].sort());
-        expect(ids).toEqual(expect.arrayContaining(['booking/create_booking', 'booking/confirm_booking', 'booking/list_bookings', 'jobs/get_job', 'jobs/job_events', 'note/create_note']));
-        expect(ids).not.toContain('booking/run_confirm_job');
+        expect(ids).toEqual(expect.arrayContaining(['account/get_account', 'health/get_health', 'note/create_note', 'note/update_note', 'note/list_notes']));
         expect(ids).not.toContain('note/archive_stale_notes');
         expect(Object.keys(modules).filter((id) => (modules[id].triggers ?? []).some((t: any) => t.type === 'http'))).toEqual(ids);
     });
@@ -50,7 +49,7 @@ describe('contracts codegen', () => {
         expect(isUpToDate(generated, file)).toBe(false);
         fs.writeFileSync(file, generated);
         expect(isUpToDate(generated, file)).toBe(true);
-        fs.writeFileSync(file, generated.replace("path: 'bookings'", "path: 'reservations'"));
+        fs.writeFileSync(file, generated.replace("path: 'notes'", "path: 'memos'"));
         expect(isUpToDate(generated, file)).toBe(false);
         fs.rmSync(dir, { recursive: true });
     });

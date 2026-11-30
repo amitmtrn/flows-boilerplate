@@ -10,7 +10,6 @@ import type { UnknownAction } from '@reduxjs/toolkit';
 import type { ServerFlowId, ServerFlows } from '@/infra/contracts.gen';
 import type { UiEvents } from '@/events/events.gen';
 import type { RootState } from '@/store';
-import type { JobOutcome, JobProgress } from '@/types/booking';
 
 export type ToastTone = 'success' | 'error' | 'info';
 
@@ -22,11 +21,6 @@ export interface CallOptions<I> {
   signal?: AbortSignal;
   /** The UI flow's runId, sent as `X-Flow-Trace` so server logs can be matched to it. */
   runId?: string;
-}
-
-export interface WatchOptions {
-  signal?: AbortSignal;
-  onProgress?: (progress: JobProgress) => void;
 }
 
 export interface Ports {
@@ -42,8 +36,6 @@ export interface Ports {
   readonly server: {
     /** Calls a server flow by id. Throws `ServerFlowError { status, code, message, retriable }`. */
     readonly call: <K extends ServerFlowId>(flowId: K, options: CallOptions<ServerFlows[K]['input']>) => Promise<ServerFlows[K]['output']>;
-    /** Follows a job (SSE, polling fallback). Resolves on `done`, rejects on `failed` and on abort. */
-    readonly watch: (jobId: string, options?: WatchOptions) => Promise<JobOutcome>;
   };
   readonly dom: {
     /** Announces a fact on the document: `flows:<event>`. True when a trigger handled it. */
@@ -55,12 +47,6 @@ export interface Ports {
   readonly nav: { readonly go: (path: string) => void; readonly back: () => void };
   /** `key` is an i18n key (en + he), never display text. */
   readonly toast: { readonly show: (key: string, tone?: ToastTone, params?: Record<string, unknown>) => void };
-  /** sessionStorage, JSON values. Never throws. */
-  readonly storage: {
-    readonly get: <T>(key: string) => T | null;
-    readonly set: (key: string, value: unknown) => void;
-    readonly remove: (key: string) => void;
-  };
   readonly clock: { readonly now: () => number; readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void> };
   readonly ids: { readonly uuid: () => string };
   readonly log: {

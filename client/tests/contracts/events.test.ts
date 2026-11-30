@@ -19,11 +19,8 @@ const flows = byFlowId(flowModules) as Record<string, FlowModule>;
 
 /** One valid detail per event, as a component (commands) or a flow (facts) sends it. */
 const SAMPLES: { [K in keyof UiEvents]: UiEvents[K] } = {
-  'app.boot': {},
-  'booking.submit': { date: '2030-01-15', guests: 2, note: 'window seat' },
-  'booking.confirm': { id: 'b1' },
-  'booking.created': { id: 'b1' },
-  'booking.confirmed': { id: 'b1' },
+  'note.submit': { title: 'Groceries', body: 'Oat milk', tags: ['home'] },
+  'note.created': { id: 'n1' },
 };
 
 function sourceFiles(dir: string): string[] {
@@ -45,9 +42,10 @@ function emittedEvents(): Array<{ event: string; file: string }> {
 describe('event contract', () => {
   const emitted = emittedEvents();
 
-  it('finds the emits of the booking example', () => {
-    expect([...new Set(emitted.map((e) => e.event))].sort()).toEqual(['app.boot', 'booking.confirm', 'booking.confirmed', 'booking.created', 'booking.submit']);
-    expect(emitted.find((e) => e.event === 'booking.submit')!.file).toBe('components/organisms/booking/BookingForm.tsx');
+  it('finds the emits of the notes example', () => {
+    expect([...new Set(emitted.map((e) => e.event))].sort()).toEqual(['note.created', 'note.submit']);
+    expect(emitted.find((e) => e.event === 'note.submit')!.file).toBe('components/organisms/notes/NoteForm.tsx');
+    expect(emitted.find((e) => e.event === 'note.created')!.file).toBe('actions/note/announceCreated.ts');
   });
 
   it('every emitted event has a flow with a dom trigger for it', () => {
@@ -79,7 +77,7 @@ describe('event contract', () => {
   it('commands are dropped while running, reactions to facts take the latest', () => {
     const concurrency = Object.fromEntries(Object.values(flows).flatMap((m) => (m.triggers ?? []).map((t) => [t.event, t.concurrency])));
     expect(concurrency).toEqual({
-      'app.boot': 'drop', 'booking.submit': 'drop', 'booking.confirm': 'drop', 'booking.created': 'latest', 'booking.confirmed': 'latest',
+      'note.submit': 'drop', 'note.created': 'latest',
     });
   });
 });
@@ -93,8 +91,11 @@ describe('events codegen', () => {
     const text = generateEvents(flowModules);
     expect(generateEvents(flowModules)).toBe(text);
     expect(text.startsWith('// GENERATED FILE - DO NOT EDIT.')).toBe(true);
-    expect(text).toContain('export type UiEvents = {');
-    expect(text).toContain("'flows:booking.submit': CustomEvent<UiEvents['booking.submit']>;");
+    expect(text).toContain('export interface UiEvents {');
+    expect(text).toContain('interface DocumentEventMap extends DomEventMap<UiEvents> {}');
+    // The augmentation is real: `flows:note.submit` is a typed document event.
+    const typed: DocumentEventMap['flows:note.submit']['detail']['title'] = 'x';
+    expect(typed).toBe('x');
   });
 
   it('a new trigger makes the file on disk stale', () => {
@@ -105,8 +106,8 @@ describe('events codegen', () => {
   });
 
   it('refuses two flows that give one event different detail types', () => {
-    const a = { triggers: [{ type: 'dom', event: 'x.y' }], input: flows['booking/confirm_booking']!.input };
-    const b = { triggers: [{ type: 'dom', event: 'x.y' }], input: flows['booking/submit_booking']!.input };
+    const a = { triggers: [{ type: 'dom', event: 'x.y' }], input: flows['note/reveal_note']!.input };
+    const b = { triggers: [{ type: 'dom', event: 'x.y' }], input: flows['note/submit_note']!.input };
     expect(() => collectEvents({ 'a/one': a, 'b/two': b })).toThrow(/different input schemas/);
     expect(collectEvents({ 'a/one': a, 'b/two': a })[0]!.flowIds).toEqual(['a/one', 'b/two']);
   });

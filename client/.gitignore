@@ -32,3 +32,6 @@ GoogleService-Info.plist
 
 .env
 .env.local
+
+# Storybook build output
+storybook-static

@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { formatBookingDate, isPastDate, localDate, markConfirmed, normalizeBooking, toPendingBooking, upsertBooking } from '@/lib/booking';
 import { isAbortError, isNotAbort, serializeError, signalOf, throwIfAborted } from '@/lib/flowErrors';
 import { isTransient } from '@/lib/isTransient';
+import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH, normalizeNote, parseTags, pendingAsNote, toPendingNote } from '@/lib/note';
 import { ServerFlowError, isRetriable, serverFlowErrorFrom } from '@/lib/serverFlowError';
-import { createSseParser, type SseEvent } from '@/lib/sseParser';
-import { NOW, abortError, booking } from '../support/fakePorts';
+import { abortError } from '../support/fakePorts';
 
 describe('lib/serverFlowError', () => {
   it('reads code and message from a JSON error body', () => {
@@ -72,78 +71,25 @@ describe('lib/flowErrors', () => {
   });
 });
 
-describe('lib/sseParser', () => {
-  const parse = (...chunks: string[]) => {
-    const events: SseEvent[] = [];
-    const parser = createSseParser((e) => events.push(e));
-    chunks.forEach((c) => parser.feed(c));
-    return { events, parser };
-  };
-
-  it('parses id, event and data; a frame ends at the blank line', () => {
-    const { events, parser } = parse('id: 1\nevent: progress\ndata: {"progress":50}\n\n');
-    expect(events).toEqual([{ id: '1', event: 'progress', data: '{"progress":50}' }]);
-    expect(parser.lastEventId()).toBe('1');
+describe('lib/note', () => {
+  it('parses a comma-separated tag field: trimmed, no blanks, no duplicates, order kept', () => {
+    expect(parseTags(' home, weekly ,, home,')).toEqual(['home', 'weekly']);
+    expect(parseTags('')).toEqual([]);
   });
 
-  it('ignores comments (heartbeats) and frames without data', () => {
-    expect(parse(': connected\n\n', ': ping\n\n', 'event: noop\n\n', 'data: x\n\n').events).toEqual([{ id: null, event: 'message', data: 'x' }]);
+  it('normalises a draft: trims the title, tidies the tags, keeps the id only when there is one', () => {
+    expect(normalizeNote({ title: '  hi  ', body: ' kept as is ', tags: ['a', ' a ', '', 'b'] })).toEqual({ title: 'hi', body: ' kept as is ', tags: ['a', 'b'] });
+    expect(normalizeNote({ id: 'n1', title: 'hi', body: '', tags: [] })).toEqual({ id: 'n1', title: 'hi', body: '', tags: [] });
+    expect('id' in normalizeNote({ id: '', title: 'hi', body: '', tags: [] })).toBe(false);
   });
 
-  it('joins multi-line data and keeps the last id for later events', () => {
-    const { events } = parse('id: 7\ndata: a\ndata: b\n\n', 'data: c\n\n');
-    expect(events).toEqual([{ id: '7', event: 'message', data: 'a\nb' }, { id: '7', event: 'message', data: 'c' }]);
+  it('describes a save in flight, and renders a pending create as a card-shaped note', () => {
+    expect(toPendingNote('k1', { title: 'hi', body: 'b', tags: ['a'] })).toEqual({ tempId: 'k1', id: null, title: 'hi', tags: ['a'] });
+    expect(toPendingNote('k2', { id: 'n1', title: 'hi', body: '', tags: [] }).id).toBe('n1');
+    expect(pendingAsNote({ tempId: 'k1', id: null, title: 'hi', tags: ['a'] })).toMatchObject({ _id: 'k1', title: 'hi', tags: ['a'], body: '', archived: false });
   });
 
-  it('handles a chunk boundary anywhere: mid-field, mid-line and between \\r and \\n', () => {
-    const whole = 'id: 3\r\nevent: done\r\ndata: {"ok":true}\r\n\r\n';
-    for (let cut = 1; cut < whole.length; cut += 1) {
-      const { events } = parse(whole.slice(0, cut), whole.slice(cut));
-      expect(events, `cut at ${cut}`).toEqual([{ id: '3', event: 'done', data: '{"ok":true}' }]);
-    }
-    expect(parse(...whole.split('')).events).toHaveLength(1);
-  });
-
-  it('accepts fields without a space after the colon and ignores unknown fields', () => {
-    expect(parse('retry: 3000\nfoo\ndata:x\nid:9\n\n').events).toEqual([{ id: '9', event: 'message', data: 'x' }]);
-  });
-
-  it('does not emit an unfinished frame', () => {
-    expect(parse('id: 1\ndata: half').events).toEqual([]);
-  });
-});
-
-describe('lib/booking', () => {
-  it('compares calendar dates against the local day', () => {
-    expect(localDate(NOW)).toBe('2030-01-10');
-    expect(isPastDate('2030-01-09', NOW)).toBe(true);
-    expect(isPastDate('2030-01-10', NOW)).toBe(false);
-    expect(isPastDate('2030-02-01', NOW)).toBe(false);
-  });
-
-  it('normalises a draft: trims the note, drops an empty one', () => {
-    expect(normalizeBooking({ date: '2030-01-15', guests: 2, note: '  hi  ' })).toEqual({ date: '2030-01-15', guests: 2, note: 'hi' });
-    expect(normalizeBooking({ date: '2030-01-15', guests: 2, note: '   ' })).toEqual({ date: '2030-01-15', guests: 2 });
-    expect(toPendingBooking('k1', { date: '2030-01-15', guests: 2 })).toEqual({ tempId: 'k1', date: '2030-01-15', guests: 2, note: null });
-  });
-
-  it('upserts into the cached list in date order without duplicates, and never mutates it', () => {
-    const list = [booking({ _id: 'a', date: '2030-01-20' })];
-    const next = upsertBooking(list, booking({ _id: 'b', date: '2030-01-12' }));
-    expect(next.map((b) => b._id)).toEqual(['b', 'a']);
-    expect(upsertBooking(next, booking({ _id: 'a', date: '2030-01-20', guests: 9 })).map((b) => [b._id, b.guests])).toEqual([['b', 2], ['a', 9]]);
-    expect(upsertBooking(undefined, booking())).toHaveLength(1);
-    expect(list).toHaveLength(1);
-  });
-
-  it('marks one booking confirmed', () => {
-    expect(markConfirmed([booking({ _id: 'a' }), booking({ _id: 'b' })], 'b').map((b) => b.status)).toEqual(['held', 'confirmed']);
-    expect(markConfirmed(undefined, 'b')).toEqual([]);
-  });
-
-  it('formats a calendar date for a locale, and leaves junk alone', () => {
-    expect(formatBookingDate('2030-01-15', 'en')).toBe('Jan 15, 2030');
-    expect(formatBookingDate('2030-01-15', 'he')).toContain('2030');
-    expect(formatBookingDate('soon', 'en')).toBe('soon');
+  it('mirrors the server limits', () => {
+    expect([MAX_TITLE_LENGTH, MAX_BODY_LENGTH]).toEqual([200, 20000]);
   });
 });

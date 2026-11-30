@@ -3,6 +3,7 @@ import { Archive, ArchiveRestore, Pencil, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/atoms/badge';
 import { Button } from '@/components/atoms/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/atoms/card';
+import { cn } from '@/lib/utils';
 import type { Note } from '@/types/note';
 
 interface NoteCardProps {
@@ -11,17 +12,26 @@ interface NoteCardProps {
   onDelete: (note: Note) => void;
   onToggleArchive: (note: Note) => void;
   isBusy?: boolean;
+  /** Lets a flow find this card through the dom port (`data-flow-id`), e.g. to focus it. */
+  flowId?: string;
+  /** An optimistic card: the save has not been answered yet. */
+  pending?: boolean;
 }
 
 /**
  * Molecule: presentational only. It receives a note and raises intent through callbacks — it
  * never fetches, mutates, or reads a store. That is what keeps it reusable in any list.
  */
-export function NoteCard({ note, onEdit, onDelete, onToggleArchive, isBusy }: NoteCardProps) {
+export function NoteCard({ note, onEdit, onDelete, onToggleArchive, isBusy, flowId, pending }: NoteCardProps) {
   const { t } = useTranslation();
 
   return (
-    <Card>
+    <Card
+      data-flow-id={flowId}
+      tabIndex={-1}
+      aria-busy={pending || undefined}
+      className={cn('focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', pending && 'opacity-70')}
+    >
       <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
         <div className="min-w-0 space-y-1.5">
           <CardTitle className="truncate">{note.title}</CardTitle>
@@ -38,7 +48,7 @@ export function NoteCard({ note, onEdit, onDelete, onToggleArchive, isBusy }: No
           <Button
             variant="ghost"
             size="icon"
-            disabled={isBusy}
+            disabled={isBusy || pending}
             onClick={() => onEdit(note)}
             aria-label={t('notes.edit')}
           >
@@ -47,7 +57,7 @@ export function NoteCard({ note, onEdit, onDelete, onToggleArchive, isBusy }: No
           <Button
             variant="ghost"
             size="icon"
-            disabled={isBusy}
+            disabled={isBusy || pending}
             onClick={() => onToggleArchive(note)}
             aria-label={note.archived ? t('notes.unarchive') : t('notes.archive')}
           >
@@ -56,7 +66,7 @@ export function NoteCard({ note, onEdit, onDelete, onToggleArchive, isBusy }: No
           <Button
             variant="ghost"
             size="icon"
-            disabled={isBusy}
+            disabled={isBusy || pending}
             onClick={() => onDelete(note)}
             aria-label={t('notes.delete')}
           >

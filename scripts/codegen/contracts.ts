@@ -33,7 +33,7 @@ const HEADER = [
     '// Regenerate with `npm run contracts`; `npm run contracts:check` fails when this file is stale.',
 ].join('\n');
 
-/** `{ 'booking/create_booking': <module> }` for every flow file, in sorted order. */
+/** `{ 'note/create_note': <module> }` for every flow file, in sorted order. */
 export function loadFlowModules(dir: string = SERVER_FLOWS_DIR): Record<string, any> {
     const modules: Record<string, any> = {};
     const walk = (current: string) => {

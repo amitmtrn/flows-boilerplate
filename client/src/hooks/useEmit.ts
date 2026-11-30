@@ -9,7 +9,7 @@ import type { UiEvents } from '@/events/events.gen';
  *
  *   const root = useRef<HTMLFormElement>(null);
  *   const emit = useEmit(root);
- *   emit('booking.submit', { date, guests });   // typed by events.gen.ts
+ *   emit('note.submit', { title, body, tags });   // typed by events.gen.ts
  *
  * Returns true when a flow handled the event (false: no listener, e.g. the route scope is not mounted).
  */

@@ -1,6 +1,6 @@
 /**
- * The one error the server port throws: a server flow answered with an error status, the network
- * failed, or a watched job failed. Pure, so `lib/isTransient` and the tests can use it too.
+ * The one error the server port throws: a server flow answered with an error status, or the
+ * network failed. Pure, so `lib/isTransient` and the tests can use it too.
  */
 export interface ServerFlowErrorInit {
   status: number;
@@ -12,7 +12,7 @@ export interface ServerFlowErrorInit {
 export class ServerFlowError extends Error {
   /** HTTP status; 0 when no response arrived (network error). */
   readonly status: number;
-  /** The server's `code` when it sent one (e.g. `EIDEMPOTENCY_CONFLICT`), else `HTTP_<status>`, `NETWORK`, `JOB_FAILED`. */
+  /** The server's `code` when it sent one (e.g. `EIDEMPOTENCY_CONFLICT`), else `HTTP_<status>` or `NETWORK`. */
   readonly code: string;
   /** True when sending the same request again may succeed. */
   readonly retriable: boolean;

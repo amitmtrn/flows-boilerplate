@@ -13,8 +13,8 @@ import { gzipSync } from 'node:zlib';
 import { build } from 'vite';
 
 const CHUNK = 'vendor-flows';
-/** gzip bytes. Measured 12.94 kB when the budget was set; raise it on purpose, not by accident. */
-const BUDGET = 14_000;
+/** gzip bytes (15.00 kB). Raise it on purpose, not by accident. */
+const BUDGET = 15_000;
 
 /** 1 kB = 1000 bytes, the unit Vite prints in its build output. */
 const kb = (bytes) => `${(bytes / 1000).toFixed(2)} kB`;

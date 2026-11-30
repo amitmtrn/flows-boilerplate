@@ -29,7 +29,11 @@
     "test:watch": "vitest",
     "events": "tsx ../scripts/codegen/events.ts",
     "events:check": "tsx ../scripts/codegen/events.ts --check",
-    "size": "node scripts/size.mjs"
+    "size": "node scripts/size.mjs",
+    "tokens": "node scripts/tokens.mjs",
+    "tokens:check": "node scripts/tokens.mjs --check",
+    "storybook": "storybook dev -p 6006 --no-open",
+    "build-storybook": "storybook build --quiet"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^8.0.1",
@@ -38,9 +42,9 @@
     "@capacitor/ios": "^8.0.0",
     "@capacitor/splash-screen": "^8.0.0",
     "@capacitor/status-bar": "^8.0.0",
-    "@codeinkit/dom-trigger": "0.1.0-alpha.0",
+    "@codeinkit/dom-trigger": "0.2.0-alpha.0",
     "@codeinkit/flows": "4.0.0-alpha.1",
-    "@codeinkit/flows-hoa": "0.2.0-alpha.0",
+    "@codeinkit/flows-hoa": "0.2.0-alpha.1",
     "@hookform/resolvers": "^3.10.0",
     "@radix-ui/react-alert-dialog": "^1.1.14",
     "@radix-ui/react-label": "^2.1.7",
@@ -52,7 +56,6 @@
     "firebase": "^12.7.0",
     "i18next": "^25.6.0",
     "lucide-react": "^0.462.0",
-    "next-themes": "^0.3.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-hook-form": "^7.61.1",
@@ -67,6 +70,7 @@
   "devDependencies": {
     "@capacitor/cli": "^8.0.0",
     "@eslint/js": "^9.32.0",
+    "@storybook/react-vite": "10.6.9",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.12.2",
@@ -80,6 +84,7 @@
     "globals": "^15.15.0",
     "jsdom": "^29.1.1",
     "postcss": "^8.5.6",
+    "storybook": "10.6.9",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.23.15",
     "typescript": "^5.8.3",

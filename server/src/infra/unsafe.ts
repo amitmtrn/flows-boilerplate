@@ -15,7 +15,6 @@ import type http from 'node:http';
 import type { FirebaseUser } from '@type/firebase';
 import type { IdempotencyStore } from '@codeinkit/flows-hoa';
 import type { Models, State } from '@type/common';
-import type { JobsPort } from '@type/job';
 
 type LogFn = (message: string, meta?: Record<string, unknown>) => void;
 
@@ -26,8 +25,6 @@ export interface Ports {
         readonly date: () => Date;
         readonly uptimeSeconds: () => number;
         readonly sleep: (ms: number) => Promise<void>;
-        /** Calls `fn` every `ms`; returns the cancel function. */
-        readonly every: (ms: number, fn: () => void) => () => void;
     };
     readonly ids: { readonly uuid: () => string };
     readonly config: {
@@ -35,16 +32,12 @@ export interface Ports {
         readonly archiveSweep: () => { enabled: boolean; intervalMs: number };
         readonly corsOrigins: () => string[];
         readonly port: () => number;
-        readonly sseHeartbeatMs: () => number;
-        readonly confirmJob: () => { steps: number; stepMs: number };
     };
     readonly firebase: { readonly verifyIdToken: (idToken: string) => Promise<FirebaseUser> };
     readonly db: { readonly readyState: () => number };
     readonly models: Models;
     /** Store of `withIdempotency` (@codeinkit/flows-hoa): Idempotency-Key -> stored result. */
     readonly idempotency: IdempotencyStore;
-    /** Long-running work: records, progress events and subscriptions. */
-    readonly jobs: JobsPort;
 }
 
 export type Unsafe = Ports & {

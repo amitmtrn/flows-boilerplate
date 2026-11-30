@@ -11,9 +11,9 @@
  * ║    • verifyAuthToken       bearer token → data.firebaseUser              ║
  * ║    • getUser               find-or-create → unsafe.state.account         ║
  * ║    • loadOwnedNote         ownership-scoped lookup (404 when not owned)  ║
- * ║    • validateNoteUpdates   whitelist the mutable fields                  ║
+ * ║    • validateNoteUpdates   params + body → data.updates via `input`      ║
  * ║    • applyNoteUpdates      persist and re-project                        ║
- * ║    • formatNote            shape the response envelope                   ║
+ * ║    • formatNote            shaped by the `output` schema                 ║
  * ║                                                                          ║
  * ║  STATE (unsafe.state):                                                   ║
  * ║    • account      written by getUser                                     ║
@@ -21,17 +21,39 @@
  * ║                                                                          ║
  * ╚══════════════════════════════════════════════════════════════════════════╝
  */
+import { z } from 'zod';
 import { handleJson } from '@codeinkit/http-trigger/dist';
-import { HttpError } from '@lib/httpError';
 import { getIP } from '@actions/ip/getIP';
 import { verifyAuthToken } from '@actions/auth/verifyAuthToken';
 import { getUser } from '@actions/account/getUser';
 import { loadOwnedNote } from '@actions/note/loadOwnedNote';
-import { toNoteResponse } from '@lib/noteResponse';
+import { MAX_BODY_LENGTH, MAX_TITLE_LENGTH, toNoteResponse } from '@lib/noteResponse';
+import { parseInput, shapeOutput } from '@lib/validate';
 import type { Unsafe } from '@infra/unsafe';
 import type { NoteResponse } from '@type/note';
 
 export const triggers = [{ type: 'http', method: 'PUT', path: 'notes/:id' }];
+
+// The client sends ONE input object: `id` fills the route parameter, the rest is the body.
+export const input = z.object({
+    id: z.string().min(1),
+    title: z.string().trim().min(1, 'must be a non-empty string').max(MAX_TITLE_LENGTH, `must be at most ${MAX_TITLE_LENGTH} characters`).optional(),
+    body: z.string().max(MAX_BODY_LENGTH, `must be at most ${MAX_BODY_LENGTH} characters`).optional(),
+    tags: z.array(z.string()).optional(),
+    archived: z.boolean().optional(),
+}).refine((value) => Object.keys(value).some((key) => key !== 'id' && value[key as keyof typeof value] !== undefined), 'no updatable fields provided');
+
+// The Note shape is repeated in create_note on purpose: flows never import each other.
+export const output = z.object({
+    _id: z.string(),
+    title: z.string(),
+    body: z.string(),
+    tags: z.array(z.string()),
+    archived: z.boolean(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+});
+
 export default [
     getIP,
     handleJson,
@@ -43,51 +65,16 @@ export default [
     formatNote,
 ];
 
-const MAX_TITLE_LENGTH = 200;
-const MAX_BODY_LENGTH = 20000;
+type NoteUpdates = Omit<z.infer<typeof input>, 'id'>;
 
-async function validateNoteUpdates(data: { body?: Record<string, any> }) {
-    const { title, body, tags, archived } = data.body ?? {};
-    const updates: Record<string, any> = {};
-
-    if (title !== undefined) {
-        if (typeof title !== 'string' || !title.trim()) {
-            throw new HttpError(400, 'title must be a non-empty string');
-        }
-        if (title.trim().length > MAX_TITLE_LENGTH) {
-            throw new HttpError(400, `title must be at most ${MAX_TITLE_LENGTH} characters`);
-        }
-        updates.title = title.trim();
-    }
-
-    if (body !== undefined) {
-        if (typeof body !== 'string') throw new HttpError(400, 'body must be a string');
-        if (body.length > MAX_BODY_LENGTH) {
-            throw new HttpError(400, `body must be at most ${MAX_BODY_LENGTH} characters`);
-        }
-        updates.body = body;
-    }
-
-    if (tags !== undefined) {
-        if (!Array.isArray(tags) || tags.some((tag) => typeof tag !== 'string')) {
-            throw new HttpError(400, 'tags must be an array of strings');
-        }
-        updates.tags = tags.map((tag: string) => tag.trim()).filter(Boolean);
-    }
-
-    if (archived !== undefined) {
-        if (typeof archived !== 'boolean') throw new HttpError(400, 'archived must be a boolean');
-        updates.archived = archived;
-    }
-
-    if (Object.keys(updates).length === 0) {
-        throw new HttpError(400, 'no updatable fields provided');
-    }
+function validateNoteUpdates(data: { params?: Record<string, string>; body?: Record<string, unknown> }) {
+    const { id: _id, ...updates } = parseInput(input, { ...data.body, id: data.params?.id });
+    if (updates.tags) updates.tags = updates.tags.map((tag) => tag.trim()).filter(Boolean);
 
     return { ...data, updates };
 }
 
-async function applyNoteUpdates(data: { updates: Record<string, any> }, unsafe: Pick<Unsafe, 'state'>) {
+async function applyNoteUpdates(data: { updates: NoteUpdates }, unsafe: Pick<Unsafe, 'state'>) {
     const doc = unsafe.state.note!;
     doc.set(data.updates);
     await doc.save();
@@ -97,6 +84,6 @@ async function applyNoteUpdates(data: { updates: Record<string, any> }, unsafe: 
 
 function formatNote(data: { note: NoteResponse }) {
     return {
-        response: { result: data.note, success: true },
+        response: { result: shapeOutput(output, data.note), success: true },
     };
 }

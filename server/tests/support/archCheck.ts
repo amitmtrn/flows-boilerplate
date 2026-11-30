@@ -3,7 +3,7 @@
  * `server/src`) and returns the rule violations. Uses only the TypeScript parser (no program,
  * no type information), so it is fast and runs offline.
  *
- * Rules mirror Skuld's FLOW rules (see .skuld/rules.json, tier "strict"):
+ * Rules:
  *   ARCH-001 actions import only `@lib/*` (FLOW-001/002/003)
  *   ARCH-002 lib is pure; actions and lib avoid I/O, time, randomness, module state (FLOW-004/005/006)
  *   ARCH-003 flows compose actions; no infra / Node / DB SDK / other flows

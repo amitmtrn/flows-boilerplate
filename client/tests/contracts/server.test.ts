@@ -31,17 +31,17 @@ const calls = sourceFiles(SRC).flatMap((file) => {
 });
 
 describe('server contract', () => {
-  it('finds the server calls of the booking example', () => {
-    expect([...new Set(calls.map((c) => c.flowId))].sort()).toEqual(['booking/confirm_booking', 'booking/create_booking', 'jobs/get_job']);
+  it('finds the server calls of the notes example', () => {
+    expect([...new Set(calls.map((c) => c.flowId))].sort()).toEqual(['note/create_note', 'note/update_note']);
   });
 
   it('every server.call target exists in contracts.gen.ts', () => {
     expect(calls.filter(({ flowId }) => !(flowId in serverRoutes))).toEqual([]);
   });
 
-  it('only actions and infra call the server: never a component, a hook, a flow file or lib', () => {
+  it('only actions call the server: never a component, a hook, a flow file or lib', () => {
     const layers = [...new Set(calls.map((c) => c.file.split('/')[0]))].sort();
-    expect(layers).toEqual(['actions', 'infra']);
+    expect(layers).toEqual(['actions']);
   });
 
   it('every route has a method and a path without a leading slash or the /api prefix', () => {
@@ -57,7 +57,7 @@ describe.skipIf(!fs.existsSync(path.join(SERVER, 'node_modules')))('contracts.ge
     const modules = import.meta.glob('../../../server/src/flows/**/*.ts', { eager: true });
     const byId = Object.fromEntries(Object.entries(modules).map(([key, mod]) => [key.replace(/^.*\/server\/src\/flows\//, '').replace(/\.ts$/, ''), mod]));
 
-    expect(Object.keys(byId)).toContain('booking/create_booking');
+    expect(Object.keys(byId)).toContain('note/create_note');
     expect(fs.readFileSync(CONTRACTS_FILE, 'utf8')).toBe(renderContracts(collectContracts(byId)));
   });
 });

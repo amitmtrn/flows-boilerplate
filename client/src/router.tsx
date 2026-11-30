@@ -1,10 +1,10 @@
 import { Navigate, createBrowserRouter } from 'react-router-dom';
 import { RequireAuth } from '@/components/organisms/auth/RequireAuth';
 import { RootLayout } from '@/components/templates/RootLayout';
-import Booking from '@/pages/Booking';
 import Login from '@/pages/Login';
 import NoteEditor from '@/pages/NoteEditor';
 import Notes from '@/pages/Notes';
+import NotesSection from '@/pages/NotesSection';
 import NotFound from '@/pages/NotFound';
 
 /**
@@ -18,12 +18,16 @@ export const router = createBrowserRouter([
       { path: '/', element: <Navigate to="/notes" replace /> },
       { path: '/login', element: <Login /> },
 
-      { path: '/notes', element: <RequireAuth><Notes /></RequireAuth> },
-      { path: '/notes/archived', element: <RequireAuth><Notes archived /></RequireAuth> },
-      { path: '/notes/new', element: <RequireAuth><NoteEditor /></RequireAuth> },
-      { path: '/notes/:id', element: <RequireAuth><NoteEditor /></RequireAuth> },
-
-      { path: '/bookings', element: <RequireAuth><Booking /></RequireAuth> },
+      {
+        // One layout route for the notes section: it holds the `note/` flow scope (see NotesSection).
+        element: <RequireAuth><NotesSection /></RequireAuth>,
+        children: [
+          { path: '/notes', element: <Notes /> },
+          { path: '/notes/archived', element: <Notes archived /> },
+          { path: '/notes/new', element: <NoteEditor /> },
+          { path: '/notes/:id', element: <NoteEditor /> },
+        ],
+      },
 
       { path: '*', element: <NotFound /> },
     ],

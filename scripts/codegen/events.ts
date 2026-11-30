@@ -2,8 +2,8 @@
  * Generates client/src/events/events.gen.ts from the client's UI flows.
  *
  * Every `{ type: 'dom', event }` trigger of a file under client/src/flows becomes one entry of
- * `UiEvents`, typed by that flow's `input` zod export (`unknown` when it has none), plus the
- * matching `flows:<event>` entry of the global `DocumentEventMap`. `useEmit`, the dom port and
+ * the `UiEvents` interface, typed by that flow's `input` zod export (`unknown` when it has none);
+ * the global `DocumentEventMap` is augmented from it with dom-trigger's `DomEventMap`. `useEmit`, the dom port and
  * `document.addEventListener('flows:…')` are typed by that file.
  *
  * Run (from client/):   npm run events          write the file
@@ -35,8 +35,8 @@ const HEADER = [
 ].join('\n');
 
 /**
- * `{ 'booking/submit_booking': <module> }` from an eager glob (`import.meta.glob`, keys like
- * `/src/flows/booking/submit_booking.ts`) or from any map of path → module.
+ * `{ 'note/submit_note': <module> }` from an eager glob (`import.meta.glob`, keys like
+ * `/src/flows/note/submit_note.ts`) or from any map of path → module.
  */
 export function byFlowId(modules: Record<string, any>, base = 'flows/'): Record<string, any> {
   return Object.fromEntries(Object.entries(modules).map(([key, mod]) => {
@@ -73,13 +73,12 @@ export function renderEvents(events: UiEvent[]): string {
   return [
     HEADER,
     '',
-    '/**',
-    ' * Every UI event a flow listens to: name (without the `flows:` prefix) → detail.',
-    ' * A type alias, not an interface: dom-trigger\'s `createEmitter<M extends Record<string, unknown>>` needs the implicit index signature.',
-    ' */',
-    'export type UiEvents = {',
+    "import type { DomEventMap } from '@codeinkit/dom-trigger';",
+    '',
+    '/** Every UI event a flow listens to: name (without the `flows:` prefix) → detail. */',
+    'export interface UiEvents {',
     ...events.map((e) => `  /** ${e.flowIds.join(', ')} */\n  '${e.event}': ${e.detail};`),
-    '};',
+    '}',
     '',
     'export type UiEventName = keyof UiEvents;',
     '',
@@ -88,11 +87,10 @@ export function renderEvents(events: UiEvent[]): string {
     ...events.map((e) => `  '${e.event}': [${e.flowIds.map((id) => `'${id}'`).join(', ')}],`),
     '};',
     '',
-    '// Types `document.addEventListener(\'flows:booking.created\', (e) => e.detail.id)`.',
+    `// Types \`document.addEventListener('${EVENT_PREFIX}note.created', (e) => e.detail.id)\`: one \`${EVENT_PREFIX}<name>\` entry per event.`,
     'declare global {',
-    '  interface DocumentEventMap {',
-    ...events.map((e) => `    '${EVENT_PREFIX}${e.event}': CustomEvent<UiEvents['${e.event}']>;`),
-    '  }',
+    '  // eslint-disable-next-line @typescript-eslint/no-empty-object-type',
+    '  interface DocumentEventMap extends DomEventMap<UiEvents> {}',
     '}',
     '',
   ].join('\n');

@@ -9,10 +9,17 @@ Quick facts:
 - `src/` has six folders: `flows/`, `actions/` (sealed, `@lib/*` imports only), `lib/` (pure),
   `infra/` (side effects, built into frozen **ports**), `triggers/`, `types/`.
 - I/O reaches actions only through `unsafe` ports: `models`, `firebase`, `log`, `clock`, `ids`,
-  `config`, `db`. Mutable per-request values go on `unsafe.state`, declared in the flow's FLOW MAP.
+  `config`, `db`, `idempotency`. Mutable per-request values go on `unsafe.state`, declared
+  in the flow's FLOW MAP.
+- A flow may export zod `input` / `output` schemas next to `triggers` and `default`. They are the
+  client contract: after changing a schema or a trigger run `npm run contracts` and commit
+  `client/src/infra/contracts.gen.ts`.
+- Repeatable writes use `withIdempotency` (see `note/create_note`).
 - `new Flows({ ports })` and `new HttpTrigger(flows, {}, …)`: the unsafe given to HttpTrigger must
   be `{}`.
-- Commands: `npm run dev`, `npm test`, `npm run typecheck`, `npm run build`. All of the last three
-  must pass before you finish.
-- Reference flow: [`src/flows/note/create_note.ts`](src/flows/note/create_note.ts). Recipes:
-  [`docs/recipes.md`](docs/recipes.md).
+- Commands: `npm run dev`, `npm test`, `npm run typecheck`, `npm run build`, `npm run contracts`,
+  `npm run contracts:check`. `npm test`, `npm run typecheck` and `npm run build` must pass before
+  you finish.
+- Reference flows: [`src/flows/note/create_note.ts`](src/flows/note/create_note.ts) (`input` /
+  `output`, idempotency), [`src/flows/note/update_note.ts`](src/flows/note/update_note.ts) (one
+  `input` object: route `id` plus body). Recipes: [`docs/recipes.md`](docs/recipes.md).

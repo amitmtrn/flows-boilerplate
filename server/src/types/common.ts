@@ -1,6 +1,5 @@
 import type mongoose from 'mongoose';
 import type { IAccount } from './account';
-import type { IBooking } from './booking';
 import type { INote } from './note';
 
 /**
@@ -23,7 +22,6 @@ export interface FlowData {
 export interface Models {
     Account: mongoose.Model<IAccount>;
     Note: mongoose.Model<INote>;
-    Booking: mongoose.Model<IBooking>;
     [key: string]: mongoose.Model<any>;
 }
 

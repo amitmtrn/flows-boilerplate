@@ -3,7 +3,7 @@
 This server follows an **Action-Oriented Architecture** built on
 [`@codeinkit/flows`](https://www.npmjs.com/package/@codeinkit/flows) **v4** (ports) and
 [`@codeinkit/flows-hoa`](https://www.npmjs.com/package/@codeinkit/flows-hoa) (higher-order actions).
-Both are pinned to exact alpha versions in `package.json` (`4.0.0-alpha.1` and `0.2.0-alpha.0`).
+Both are pinned to exact alpha versions in `package.json` (`4.0.0-alpha.1` and `0.2.0-alpha.1`).
 
 > [!CAUTION]
 > The rules in this file are STRICT and MUST be followed without exception by all developers and
@@ -15,11 +15,15 @@ Both are pinned to exact alpha versions in `package.json` (`4.0.0-alpha.1` and `
 - An **action** is a sealed function: `(data, unsafe) => data`. It imports nothing except pure
   `lib/` code. Everything with side effects reaches it through **ports** on `unsafe`.
 - **`lib/`** is pure: deterministic input → output.
-- **`infra/`** holds everything with side effects (Mongo, Firebase, logger, config, clock). It is
-  built once at boot into **ports**, which are handed to `new Flows({ ports })` and deep-frozen.
-- **Higher-order actions (HOAs)** (`withRetry`, `withTimeout`, `withFallback`, `withGuard`) wrap an
-  action to change *how it runs*. They are applied in the flow array, never inside an action.
+- **`infra/`** holds everything with side effects (Mongo, Firebase, logger, config, clock, the
+  idempotency store). It is built once at boot into **ports**, which are handed to
+  `new Flows({ ports })` and deep-frozen.
+- **Higher-order actions (HOAs)** (`withRetry`, `withTimeout`, `withFallback`, `withGuard`,
+  `withIdempotency`) wrap an action to change *how it runs*. They are applied in the flow array,
+  never inside an action.
 - The only mutable thing is **`unsafe.state`** (discouraged), declared in the flow's FLOW MAP.
+- A flow may export zod schemas `input` and `output`. They validate the request, shape the response
+  and are the source of the client's generated contract (see [3.1](#31-input-and-output-the-contract)).
 
 ## 2. The golden rule: `src/` layout
 
@@ -27,11 +31,11 @@ Both are pinned to exact alpha versions in `package.json` (`4.0.0-alpha.1` and `
 
 | Folder | Holds | May import (value imports) |
 |---|---|---|
-| `flows/` | One file per process: `triggers`, the ordered action array, FLOW MAP header. Small flow-local actions may live in the file. | `@actions/<domain>/<name>`, `@lib/*`, `@codeinkit/http-trigger/dist` (`handleJson`), `@codeinkit/flows-hoa` |
+| `flows/` | One file per process: `triggers`, optional `input` / `output` zod schemas, the ordered action array, FLOW MAP header. Small flow-local actions (and a flow-local HOA) may live in the file. | `@actions/<domain>/<name>`, `@lib/*`, `@codeinkit/http-trigger/dist` (`handleJson`), `@codeinkit/flows-hoa`, `zod`. Never `@infra/*`, `node:*`, another flow file, or an I/O SDK (`mongoose`, `firebase-admin`, `winston`) |
 | `actions/` | Reusable single-responsibility steps, one per file: `actions/<domain>/<verb>.ts`. Only things a flow references. | `@lib/*` only |
-| `lib/` | PURE functions and constants: projections, `HttpError` re-export, roles. | `@lib/*`, relative files in `lib/`, and the allow-list in `tests/support/archCheck.ts` (`@codeinkit/http-trigger/dist`) |
-| `infra/` | Side effects, built once at boot: `unsafe.ts` (the typed ports contract), `ports.ts`, `boot.ts`, `mongo.ts`, `firebase.ts`, `logger.ts`, `config.ts`, `clock.ts`, `models/`. | anything (npm, `node:*`) and other `infra/` files. Never actions or flows. |
-| `triggers/` | Entry points that decide WHEN to run a flow (intervals, queues, CLI). | `infra/` (types and values), `@codeinkit/flows` types |
+| `lib/` | PURE functions and constants: projections, `HttpError` re-export, roles, `validate` (`parseInput`, `shapeOutput`), `idempotency`, `noteResponse`, `accountResponse`. | `@lib/*`, relative files in `lib/`, and the allow-list in `tests/support/archCheck.ts` (`@codeinkit/http-trigger/dist`) |
+| `infra/` | Side effects, built once at boot: `unsafe.ts` (the typed ports contract), `ports.ts`, `boot.ts`, `mongo.ts`, `firebase.ts`, `logger.ts`, `config.ts`, `clock.ts`, `idempotency.ts`, `models/`. | anything (npm, `node:*`) and other `infra/` files. Never actions or flows. |
+| `triggers/` | Entry points that decide WHEN to run a flow: `interval.ts` (archive sweep). | `infra/` (types and values), `@codeinkit/flows` types |
 | `types/` | Shared TypeScript interfaces. Type-only: no runtime values. | `import type` only |
 
 `import type` is always allowed, from anywhere. That is how an action names `Unsafe`:
@@ -46,7 +50,7 @@ the only other places that value-import `infra/`.
 |---|---|---|---|---|---|---|---|
 | **action** | n/a (flat files) | ❌ | ✅ | type only | ❌ | type only | ❌ |
 | **lib** | ✅ | ❌ | ✅ | ❌ | ❌ | type only | ❌ (one allow-listed re-export) |
-| **flow** | n/a | ✅ (that is its job) | ✅ | type only | ❌ | type only | only `handleJson` and the HOAs |
+| **flow** | n/a | ✅ (that is its purpose) | ✅ | type only | ❌ | type only | `handleJson`, the HOAs, `zod`; never `node:*` or an I/O SDK |
 | **infra** | ✅ | ❌ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | **trigger** | n/a | ❌ | ✅ | ✅ | type only | ✅ | ✅ |
 
@@ -60,8 +64,9 @@ array in order, threading the returned object into the next action.
   uses state. A wrapped step is listed by its inner action name. See
   [`src/flows/note/create_note.ts`](src/flows/note/create_note.ts) (the reference implementation).
 - **File order**: 1) header, 2) imports, 3) `export const triggers` (if any), 4)
-  `export default [...]`, 5) local action functions.
-- **No other exports**: a flow file exports `triggers` and `default` only.
+  `export const input` / `export const output` (if any), 5) `export default [...]`, 6) local
+  action functions.
+- **No other exports**: a flow file exports `triggers`, `input`, `output` and `default` only.
 - **Actions are named function declarations**, never arrows (the framework logs `actionFn.name`).
 - **A flow with no `triggers` export** is still valid: it is executed by name from a trigger or a
   script (see `note/archive_stale_notes`).
@@ -70,6 +75,46 @@ array in order, threading the returned object into the next action.
   steps in each flow: it stays visible and copy-safe. This starter has no shared-chain mechanism.
 - Never put `init` in a flow's path: the framework concatenates every flow whose name contains
   `init` into one boot flow (this starter has none; models are built in `infra/`).
+
+### 3.1 `input` and `output`: the contract
+
+A flow may export two zod schemas next to `triggers`. Two flows do:
+[`src/flows/note/create_note.ts`](src/flows/note/create_note.ts) (`POST /api/notes`) and
+[`src/flows/note/update_note.ts`](src/flows/note/update_note.ts) (`PUT /api/notes/:id`). From
+`create_note`, shortened:
+
+```ts
+export const input = z.object({
+    title: z.string().trim().min(1, 'is required').max(MAX_TITLE_LENGTH, `must be at most ${MAX_TITLE_LENGTH} characters`),
+    body: z.string().max(MAX_BODY_LENGTH, `must be at most ${MAX_BODY_LENGTH} characters`).optional(),
+    tags: z.array(z.string()).optional(),
+});
+export const output = z.object({ _id: z.string(), title: z.string(), body: z.string() /* … */ });
+```
+
+- **`input` validates.** A flow-local step calls `parseInput(input, …)` from `@lib/validate`. A
+  mismatch throws `HttpError(400)`. The message is the first three issues joined with `; `, each as
+  `<field>: <message>` (`title: is required`); an issue without a path is the message alone.
+  Nothing calls `parseInput` for you: a flow that exports `input` without such a step only declares
+  the contract. Both note flows have the step: `validateNoteInput` puts the parsed body on
+  `data.input`, `validateNoteUpdates` puts the parsed fields (without `id`) on `data.updates`.
+- **`input` is ONE object: route parameters plus body.** The client sends one input object; the
+  fields named in the path fill the route, the rest is the body. `update_note` declares `id` next
+  to `title`, `body`, `tags` and `archived`, and parses `{ ...data.body, id: data.params?.id }`. Its
+  `.refine` answers `no updatable fields provided` when only `id` is given.
+- **`output` shapes the response.** The terminal step returns `shapeOutput(output, value)` as
+  `result`. Unknown keys are dropped. A mismatch is a server bug: it throws a plain `Error` (500).
+- **Both feed the contracts codegen.** `npm run contracts` (`scripts/codegen/contracts.ts`) requires
+  every flow file and, for each flow whose `triggers` has an `http` entry (the first one is used),
+  writes the flow id, method, path and the TypeScript types of `input` / `output` to
+  `client/src/infra/contracts.gen.ts` (`unknown` when a flow exports none). A flow without an http
+  trigger is not listed. `npm run contracts:check` exits 1 when that file is stale, and `npm test`
+  (`tests/contracts.test.ts`) fails on a stale file too. **When a schema or a trigger changes, run
+  `npm run contracts` and commit the generated file.**
+- The schemas live in the flow file. `lib/validate` takes them structurally (`SchemaLike`), so
+  `lib/` does not import `zod`. Flows never import each other, so a shape used by two flows is
+  repeated (the note `output` in `create_note` and `update_note`); shared limits are constants in
+  `lib/` (`MAX_TITLE_LENGTH`, `MAX_BODY_LENGTH` in `lib/noteResponse.ts`).
 
 ## 4. Actions (`src/actions/`)
 
@@ -101,12 +146,19 @@ so it works in unit tests without a database. Current ports:
 | Port | What it gives actions |
 |---|---|
 | `log` | `debug/info/warn/error(message, meta?)` |
-| `clock` | `now()`, `date()`, `uptimeSeconds()` |
+| `clock` | `now()`, `date()`, `uptimeSeconds()`, `sleep(ms)` |
 | `ids` | `uuid()` |
 | `config` | `firebaseConfigured()`, `archiveSweep()`, `corsOrigins()`, `port()` |
 | `firebase` | `verifyIdToken(token)` |
 | `db` | `readyState()` |
 | `models` | `Account`, `Note` (Mongoose models, compiled once in `infra/models/`) |
+| `idempotency` | The store `withIdempotency` reads: `claim`, `get`, `set`, `delete`. Mongo, TTL index (`infra/idempotency.ts`). Actions do not call it directly. |
+
+On an HTTP request `unsafe` also carries `req` and `res`, added by http-trigger. No flow in this
+starter uses them.
+
+Timers are a port too: a flow or action never calls `setTimeout` / `setInterval`; it waits with
+`unsafe.clock.sleep`.
 
 Adding a port: add it to `Ports` in `infra/unsafe.ts`, build it in `infra/ports.ts`, and write a
 fake in your test. Actions never read `process.env`: put the setting in `infra/config.ts` and
@@ -134,8 +186,8 @@ only for values that cannot survive the JSON clone of `data` (here: Mongoose doc
 
 ## 6. Higher-order actions (`@codeinkit/flows-hoa`)
 
-HOAs wrap an action: `withRetry`, `withTimeout`, `withFallback`, `withGuard`. Apply them **in the
-flow array**, never inside an action, never around a lib function.
+HOAs wrap an action: `withRetry`, `withTimeout`, `withFallback`, `withGuard`, `withIdempotency`.
+Apply them **in the flow array**, never inside an action, never around a lib function.
 
 ```ts
 withRetry(withTimeout(verifyAuthToken as Action, { ms: 3000 }), {
@@ -159,16 +211,23 @@ Rules:
 - The HOAs type `unsafe` as `unknown`, so a typed action needs an `as Action` cast (import
   `Action` from `@codeinkit/flows`).
 - `ACTION_ATTEMPT` (see `index.ts`) fires for every attempt, so retries are visible in the logs.
+- When you combine them, `withIdempotency` goes **inside** `withRetry`, and the retry states
+  `idempotent: 'via-key'`: `withRetry(withIdempotency(x, …), { maxAttempts: 3, idempotent: 'via-key' })`.
+  A failed attempt releases the key, so the next attempt runs.
+- A flow may define its own HOA with `defineHoa` from `@codeinkit/flows-hoa`, as a function in the
+  flow file (see `withIdempotencyResponse` below). The FLOW MAP bullet still names the innermost
+  action.
 
 ## 7. Enforcement
 
 | Where | What |
 |---|---|
-| `npm test` → `tests/architecture.test.ts` | Runs the import-graph checker `tests/support/archCheck.ts` over every file in `src/`: ARCH-001 actions sealed, ARCH-002 lib pure (and no hidden inputs in actions), ARCH-003 flows compose only, ARCH-004 types hold declarations only, ARCH-005 only boot/triggers/scripts value-import `infra/`, ARCH-006 no orphan actions, ARCH-007 FLOW MAP matches the array and `STATE`, ARCH-008 no bare `"*"` tsconfig alias. Also asserts `ARCHITECTURE.md` and `.cursorrules` are identical. |
-| `.skuld/rules.json` | `{ "tier": "strict" }`: when this repo is opened in Skuld, the full FLOW-001…016 checker runs with the same rules. |
+| `npm test` → `tests/architecture.test.ts` | Runs the import-graph checker `tests/support/archCheck.ts` over every file in `src/`: ARCH-001 actions sealed, ARCH-002 lib pure (and no hidden inputs in actions), ARCH-003 flows compose only (no `@infra/*`, no Node built-ins, no `mongoose` / `firebase-admin` / `winston`, no other flow file, actions imported as `@actions/<domain>/<name>`, no `process.env`), ARCH-004 types hold declarations only, ARCH-005 only boot/triggers/scripts value-import `infra/` (and `infra/` never imports actions or flows), ARCH-006 no orphan actions, ARCH-007 FLOW MAP matches the array and `STATE`, ARCH-008 no bare `"*"` tsconfig alias. Also asserts `ARCHITECTURE.md` and `.cursorrules` are identical. |
+| `npm test` → `tests/contracts.test.ts` | `client/src/infra/contracts.gen.ts` equals what the codegen produces from the flows now. `npm run contracts:check` is the same check as a command. |
 | `npm run typecheck`, `npm run build` | Types and path aliases (`tsc-alias`) resolve. |
 
-The checker is deliberately small. It does not replace Skuld's complete FLOW rules. If a rule
+The checker is deliberately small. It does not check which names a flow file exports, the file
+order, or that an `input` schema is actually parsed: those rules are yours to keep. If a rule
 blocks something you believe is valid, change the architecture on purpose in this file, not by
 sneaking around the test.
 
@@ -181,7 +240,7 @@ sneaking around the test.
 `{ ...scope, ...ports, state }` and **rejects** the execution with
 `unsafe key "x" collides with a port` when the scope contains a port key.
 
-So: `new Flows({ ports })`, and `new HttpTrigger(flows, {}, cors, staticDir)`. **The unsafe given
+So: `new Flows({ ports })`, and `new HttpTrigger(flows, {}, { cors, staticPath })`. **The unsafe given
 to HttpTrigger MUST be `{}`.** The same goes for any `flows.execute(name, data, scope)` call in a
 trigger or script. Ports live only on the `Flows` instance. `tests/boot/flows-v4.test.ts` documents it.
 
@@ -210,7 +269,14 @@ loads files in sorted order, one at a time.
 ### 8.5 A terminal action returns the HTTP response
 
 The last action returns `{ status?, response?, redirect?, headers?, httpSent? }`. The convention
-is `{ response: { result, success: true } }`, with `status` added only when it is not 200.
+is `{ response: { result, success: true } }`, with `status` added only when it is not 200
+(201 created).
+
+- A thrown error with a `status` is answered with that status. The body is `error.response` when
+  the error has one, else its `description` as a JSON string (`"note not found"`).
+  `new HttpError(status, description, { response })` sets a JSON body; `idempotencyHttpError` uses it.
+- `{ httpSent: true }` means the action already wrote the response itself through `unsafe.res`;
+  http-trigger then leaves the response alone. No flow in this starter does this.
 
 ### 8.6 `tsconfig` paths must stay prefixed
 
@@ -218,19 +284,91 @@ Only prefixed aliases (`@actions/*`, `@infra/*`, `@lib/*`, `@type/*`) belong in 
 `tsconfig-paths` patches Node's resolver process-wide, so a bare `"*"` catch-all breaks packages
 that pin their own nested dependencies. The test fails on a bare `"*"`.
 
-## 9. Where did everything else go?
+## 9. Patterns in this starter
+
+The notes example (`flows/note/*`) shows these patterns. Copy them.
+
+### 9.1 Idempotent writes (`withIdempotency`)
+
+`note/create_note` wraps its write so a client can send the same request again. The client's UI
+flow `note/submit_note` retries this POST on transient errors with the same `Idempotency-Key`; that
+is only safe behind a key.
+
+```ts
+withIdempotencyResponse(
+    withIdempotency(createNote as Action, {
+        scope: 'note/create_note',
+        key: accountIdempotencyKey,
+        fingerprint: (data: any) => data.input,
+        ttlMs: IDEMPOTENCY_TTL_MS,
+    }),
+),
+```
+
+- **Key**: `accountIdempotencyKey` (`lib/idempotency.ts`) reads the `Idempotency-Key` header and
+  returns `<accountId>:<key>`, so one account can never replay another account's result. With the
+  scope, the stored key is `note/create_note:<accountId>:<key>`.
+- **The header is optional here** (`required` is not set). Without it the write runs every time.
+- **Same key, same `data.input`**: the stored result is returned, `createNote` does not run. Key
+  order in the body does not matter.
+- **Same key, different input**: 422. **Same key while the first request is still running**: 409.
+- **The write throws**: the key is released, a retry with the same key runs the write again.
+- **The wrapped action returns only what may be stored**: `createNote` returns `{ note }`,
+  not `{ ...data, note }`. Its result is kept for 24 h, so it must not carry the request headers
+  (the bearer token).
+- **Store**: the `idempotency` port (`infra/idempotency.ts`), collection `idempotency_keys`. One
+  document per key with the key as `_id`. `claim` is an insert, so of two concurrent requests one
+  gets the duplicate-key error (E11000) and loses. A TTL index on `expiresAt` removes records after
+  `ttlMs` (`IDEMPOTENCY_TTL_MS`, 24 h). `get` also checks `expiresAt`, because the TTL monitor runs
+  about once a minute.
+
+**Errors.** `withIdempotency` throws an `IdempotencyError` that carries its own fields:
+
+| Error | `status` | `code` |
+|---|---|---|
+| key required (only with `required: true`; not used by `create_note`) | 400 | `EIDEMPOTENCY_KEY_REQUIRED` |
+| still in progress | 409 | `EIDEMPOTENCY_IN_PROGRESS` |
+| conflict (other input) | 422 | `EIDEMPOTENCY_CONFLICT` |
+
+The flow answers with the error's OWN `status` and its client-safe `description`, in a JSON body
+that carries `code`: `{ result: <description>, code, success: false }`. That body is built by
+`idempotencyHttpError` in `lib/idempotency.ts`. The step that calls it is `withIdempotencyResponse`,
+a flow-local HOA made with `defineHoa`: it runs the inner action, and when the thrown error passes
+`isIdempotencyError` it throws the `HttpError` instead. Every other error passes through untouched.
+
+It is a flow-local HOA and not `withFallback` because the fallback only receives
+`fallbackFrom: { action, message, code }`. It does not get `status` or `description`, and `message`
+holds the scope and the idempotency key. **Never send an idempotency error's `message` to a client.**
+
+### 9.2 Request headers, CORS and `X-Flow-Trace`
+
+- The CORS allowed headers (`index.ts`) are `Content-Type`, `Authorization`, `X-Requested-With`,
+  `Accept`, `Origin`, `Locale`, `Idempotency-Key`, `X-Flow-Trace`.
+  A new request header the browser client sends must be added there.
+- **`X-Flow-Trace`** is sent by the client's server port. Its value is the `runId` of the UI flow
+  that made the call. The `EXCEPTION` hook in `index.ts` logs it as `trace` next to `flowName`,
+  `actionName`, `message` and `status`, so a server error can be matched to the UI flow run. Nothing
+  else reads it.
+- Header names arrive in lower case on `data.headers` (`'idempotency-key'`, `'x-flow-trace'`).
+
+## 10. Where did everything else go?
 
 | Concern | Location |
 |---|---|
 | Database models | `src/infra/models/<Name>.ts`, exposed as `unsafe.models` |
+| Request validation, response shape | `input` / `output` zod schemas in the flow file, `parseInput` / `shapeOutput` from `@lib/validate` |
+| Client contract types | generated: `npm run contracts` → `client/src/infra/contracts.gen.ts` |
+| Idempotency | `withIdempotency` in the flow array, store in `src/infra/idempotency.ts` (`unsafe.idempotency`) |
 | Config and env | `src/infra/config.ts`, exposed as `unsafe.config` |
 | Logger, Firebase, Mongo | `src/infra/*`, exposed as `unsafe.log`, `unsafe.firebase`, `unsafe.db` |
 | Pure helpers and projections | `src/lib/` |
 | Constants | `src/lib/` (or `types/` for type unions) |
 | Errors | `HttpError` from `@lib/httpError` |
-| Retry, timeout, fallback, guard | HOAs from `@codeinkit/flows-hoa`, in the flow array |
+| Retry, timeout, fallback, guard, idempotency | HOAs from `@codeinkit/flows-hoa`, in the flow array |
+| Waiting (sleep) | `unsafe.clock.sleep` |
 | Maintenance scripts | repo-root `scripts/` (use `bootPorts()`) |
 | Static assets | `server/static/` |
 
-See [`docs/recipes.md`](docs/recipes.md) for step-by-step recipes and the repo-root
+See [`docs/recipes.md`](docs/recipes.md) for step-by-step recipes, the repo-root
+[`docs/recipes/`](../docs/recipes/) for the recipes that span server and client, and the repo-root
 [`MIGRATING.md`](../MIGRATING.md) for the mapping from the previous (v3) layout.

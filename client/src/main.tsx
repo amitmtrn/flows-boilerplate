@@ -2,9 +2,8 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
 import './i18n/config';
-import { emitOnDocument } from '@/events/emitter';
 import { buildPorts } from '@/infra/ports';
-import { queryClient } from '@/lib/queryClient';
+import { queryClient } from '@/infra/queryClient';
 import { router } from '@/router';
 import { store } from '@/store';
 import { getRunTarget, startDomTrigger } from '@/triggers/dom';
@@ -26,6 +25,3 @@ const runtime = startDomTrigger({
 import.meta.hot?.dispose(runtime.stop);
 
 createRoot(document.getElementById('root')!).render(<App />);
-
-// Boot command: `app/init` re-attaches to a confirmation job that a reload interrupted.
-emitOnDocument('app.boot', {});

@@ -1,5 +1,7 @@
 # Recipes
 
+Recipes that span server and client (a typed endpoint with its UI flow) are in the repo-root [`docs/recipes/`](../../docs/recipes/). This file is the server side only.
+
 Step-by-step recipes for the common changes. Rules live in [ARCHITECTURE.md](../ARCHITECTURE.md);
 agents start with [AGENTS.md](../AGENTS.md). After any recipe run `npm test`, `npm run typecheck`
 and `npm run build`.
@@ -17,6 +19,90 @@ and `npm run build`.
 5. End with a formatter returning `{ response: { result, success: true } }`.
 
 No route table to update: `registerFolder` discovers the file at boot.
+
+## Add a flow with `input` / `output` and regenerate the contracts
+
+Models: `src/flows/note/create_note.ts` (body only) and `src/flows/note/update_note.ts` (route
+parameter plus body). The snippets are from those files.
+
+1. Export the schemas after `triggers`. Flows may import `zod`; keep shared limits as constants in
+   `src/lib/` (`MAX_TITLE_LENGTH` in `lib/noteResponse.ts`).
+
+   ```ts
+   import { z } from 'zod';
+   import { parseInput, shapeOutput } from '@lib/validate';
+
+   export const triggers = [{ type: 'http', method: 'POST', path: 'notes' }];
+   export const input = z.object({
+       title: z.string().trim().min(1, 'is required').max(MAX_TITLE_LENGTH, `must be at most ${MAX_TITLE_LENGTH} characters`),
+       body: z.string().max(MAX_BODY_LENGTH, `must be at most ${MAX_BODY_LENGTH} characters`).optional(),
+   });
+   export const output = z.object({ _id: z.string(), title: z.string(), body: z.string() /* … */ });
+   ```
+
+   Write each zod message without the field name: `parseInput` answers `<field>: <message>`
+   (`title: is required`).
+
+2. Validate in a flow-local step, after `handleJson` (and after auth, so an anonymous request gets
+   401 before 400).
+
+   ```ts
+   function validateNoteInput(data: { body?: unknown }) {
+       return { ...data, input: parseInput(input, data.body) };   // throws HttpError(400)
+   }
+   ```
+
+   `input` is ONE object. When the route has a parameter, declare it in `input` next to the body
+   fields and parse both together, as `update_note` does (`PUT /api/notes/:id`):
+
+   ```ts
+   const { id: _id, ...updates } = parseInput(input, { ...data.body, id: data.params?.id });
+   ```
+
+3. Shape the result in the terminal step. Unknown keys are dropped; a mismatch throws (500).
+
+   ```ts
+   function formatNote(data: { note: NoteResponse }) {
+       return { status: 201, response: { result: shapeOutput(output, data.note), success: true } };
+   }
+   ```
+
+4. List both steps in the FLOW MAP `ACTIONS:` block, in array order.
+5. Run `npm run contracts` (here or at the repo root). It rewrites
+   `client/src/infra/contracts.gen.ts` with the flow id (`note/create_note`), method, path and
+   the types of `input` / `output`. Commit that file. Do not edit it by hand.
+6. `npm run contracts:check` and `npm test` must pass: both fail when the generated file is stale.
+
+Notes: a flow with no `input` / `output` gets `unknown` in the contract. Only flows with an `http`
+trigger are listed. Flows never import each other, so a shape shared by two flows is repeated in
+both files. The codegen throws for a zod type it cannot print instead of emitting `any`.
+
+## Make a write idempotent
+
+Model: `createNote` in `src/flows/note/create_note.ts`.
+
+1. Wrap the write in the flow array. Give an explicit `scope` (the flow id) and the per-account key:
+
+   ```ts
+   withIdempotencyResponse(
+       withIdempotency(createNote as Action, {
+           scope: 'note/create_note',
+           key: accountIdempotencyKey,            // '<accountId>:<Idempotency-Key header>'
+           fingerprint: (data: any) => data.input,
+           ttlMs: IDEMPOTENCY_TTL_MS,
+       }),
+   ),
+   ```
+
+2. Make the wrapped action return only what may be stored for 24 h: `return { note }`, not
+   `{ ...data, note }` (`data.headers` holds the bearer token).
+3. Copy `withIdempotencyResponse` from `create_note.ts` into your flow file. It turns an
+   `IdempotencyError` into `idempotencyHttpError(error)`: the error's own status (409 / 422), its
+   `description`, and a JSON body with `code`. Do not use `withFallback` for this, and never send
+   the error's `message`.
+4. With a retry around it: `withRetry(withIdempotency(…), { maxAttempts: 3, idempotent: 'via-key', retryOn })`.
+5. The FLOW MAP bullet is the inner action name (`createNote`).
+6. Test with fakes: `tests/flows/create_note.test.ts` (replay, 422, 409, no key, failed write).
 
 ## Add a reusable action
 
@@ -37,7 +123,8 @@ the time or a random value, take it as a parameter and let the action pass `unsa
    `readonly mail: { readonly send: (to: string, subject: string, body: string) => Promise<void> }`.
 2. Implement it in `src/infra/mail.ts` (SDK imports and env reads live here).
 3. Build it in `buildPorts()` (`src/infra/ports.ts`). Do no I/O at build time.
-4. If it needs a setting, add a getter to `src/infra/config.ts` and expose it on the `config` port.
+4. If it needs a setting, add a getter to `src/infra/config.ts`, add it to `config` in `Ports`
+   (`src/infra/unsafe.ts`) and to `buildPorts()`.
 5. Actions declare `Pick<Unsafe, 'mail'>`. Tests pass `{ mail: { send: jest.fn() } }`.
 
 ## Add a model
@@ -59,7 +146,7 @@ the time or a random value, take it as a parameter and let the action pass `unsa
 ## Wrap a step with a HOA
 
 ```ts
-import { withRetry, withTimeout, withFallback, withGuard } from '@codeinkit/flows-hoa';
+import { withRetry, withTimeout, withFallback, withGuard } from '@codeinkit/flows-hoa'; // 0.2.0-alpha.1
 import type { Action } from '@codeinkit/flows';
 
 withRetry(withTimeout(fetchRate as Action, { ms: 2000 }), {
@@ -70,7 +157,8 @@ withGuard((data: any) => data.amount > 0, chargeCard as Action),
 ```
 
 Only inside a flow array. `idempotent: true` is a promise that repeating the step is safe: only for
-reads, or writes behind an idempotency key. The FLOW MAP bullet uses the inner action name. See
+reads. For a write behind an idempotency key use `idempotent: 'via-key'` with `withIdempotency`
+inside (see "Make a write idempotent"). The FLOW MAP bullet uses the innermost action name. See
 section 6 of ARCHITECTURE.md for the ordering rules.
 
 ## Add an interval trigger
@@ -96,5 +184,6 @@ await expect(loadOwnedNote({ params: { id: 'n1' } }, unsafe)).rejects.toMatchObj
 ```
 
 Tests under `tests/actions/` pass plain fakes for the ports an action declares. Flow-level tests
-(`tests/boot/flows-v4.test.ts`) build `new Flows({ ports })` with fake ports and execute the real
-flow arrays. Nothing here needs a database.
+(`tests/boot/flows-v4.test.ts`, `tests/flows/*.test.ts`) build `new Flows({ ports })` with fake
+ports (`tests/support/fakes.ts`) and execute the real flow arrays. `tests/boot/http.test.ts`
+runs them over real HTTP on loopback with `HttpTrigger`. Nothing here needs a database.

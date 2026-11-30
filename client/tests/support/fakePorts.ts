@@ -6,17 +6,17 @@ import { vi } from 'vitest';
 import { createStorePort } from '@/infra/storePort';
 import { createAppStore } from '@/store';
 import type { Ports } from '@/infra/unsafe';
-import type { Booking } from '@/types/booking';
+import type { Note } from '@/types/note';
 
 /** 2030-01-10 12:00 UTC: the same calendar day in every time zone a test machine is likely to use. */
 export const NOW = Date.UTC(2030, 0, 10, 12, 0, 0);
 
-export const booking = (overrides: Partial<Booking> = {}): Booking => ({
-  _id: 'b1',
-  date: '2030-01-15',
-  guests: 2,
-  note: null,
-  status: 'held',
+export const note = (overrides: Partial<Note> = {}): Note => ({
+  _id: 'n1',
+  title: 'Groceries',
+  body: 'Oat milk',
+  tags: ['home'],
+  archived: false,
   createdAt: '2030-01-10T12:00:00.000Z',
   updatedAt: '2030-01-10T12:00:00.000Z',
   ...overrides,
@@ -25,7 +25,6 @@ export const booking = (overrides: Partial<Booking> = {}): Booking => ({
 export function fakePorts() {
   const store = createAppStore();
   const cacheData = new Map<string, unknown>();
-  const stored = new Map<string, string>();
   let n = 0;
 
   const ports = {
@@ -37,15 +36,10 @@ export function fakePorts() {
         cacheData.set(k, typeof value === 'function' ? (value as (old: unknown) => unknown)(cacheData.get(k)) : value);
       }),
     },
-    server: { call: vi.fn(), watch: vi.fn() },
+    server: { call: vi.fn() },
     dom: { emit: vi.fn(() => true), focus: vi.fn(() => true), scrollTo: vi.fn(() => true) },
     nav: { go: vi.fn(), back: vi.fn() },
     toast: { show: vi.fn() },
-    storage: {
-      get: vi.fn((key: string) => (stored.has(key) ? JSON.parse(stored.get(key)!) : null)),
-      set: vi.fn((key: string, value: unknown) => { stored.set(key, JSON.stringify(value)); }),
-      remove: vi.fn((key: string) => { stored.delete(key); }),
-    },
     // `sleep` resolves at once: flows-hoa uses `unsafe.clock.sleep` for the retry backoff.
     clock: { now: vi.fn(() => NOW), sleep: vi.fn(async () => undefined) },
     ids: { uuid: vi.fn(() => `id-${++n}`) },
