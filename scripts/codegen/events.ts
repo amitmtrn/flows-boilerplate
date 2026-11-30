@@ -35,8 +35,8 @@ const HEADER = [
 ].join('\n');
 
 /**
- * `{ 'booking/submit_booking': <module> }` from an eager glob (`import.meta.glob`, keys like
- * `/src/flows/booking/submit_booking.ts`) or from any map of path → module.
+ * `{ 'note/submit_note': <module> }` from an eager glob (`import.meta.glob`, keys like
+ * `/src/flows/note/submit_note.ts`) or from any map of path → module.
  */
 export function byFlowId(modules: Record<string, any>, base = 'flows/'): Record<string, any> {
   return Object.fromEntries(Object.entries(modules).map(([key, mod]) => {
@@ -87,7 +87,7 @@ export function renderEvents(events: UiEvent[]): string {
     ...events.map((e) => `  '${e.event}': [${e.flowIds.map((id) => `'${id}'`).join(', ')}],`),
     '};',
     '',
-    `// Types \`document.addEventListener('${EVENT_PREFIX}booking.created', (e) => e.detail.id)\`: one \`${EVENT_PREFIX}<name>\` entry per event.`,
+    `// Types \`document.addEventListener('${EVENT_PREFIX}note.created', (e) => e.detail.id)\`: one \`${EVENT_PREFIX}<name>\` entry per event.`,
     'declare global {',
     '  // eslint-disable-next-line @typescript-eslint/no-empty-object-type',
     '  interface DocumentEventMap extends DomEventMap<UiEvents> {}',

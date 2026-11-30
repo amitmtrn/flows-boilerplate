@@ -3,7 +3,7 @@ import { buildPorts } from '@infra/ports';
 describe('buildPorts', () => {
     it('builds every port without a database', () => {
         const ports = buildPorts();
-        expect(Object.keys(ports).sort()).toEqual(['clock', 'config', 'db', 'firebase', 'idempotency', 'ids', 'jobs', 'log', 'models']);
+        expect(Object.keys(ports).sort()).toEqual(['clock', 'config', 'db', 'firebase', 'idempotency', 'ids', 'log', 'models']);
         expect(typeof ports.log.warn).toBe('function');
         expect(typeof ports.clock.date).toBe('function');
         expect(typeof ports.firebase.verifyIdToken).toBe('function');
@@ -14,9 +14,8 @@ describe('buildPorts', () => {
         expect(buildPorts().db.readyState()).toBe(0);
     });
 
-    it('compiles the Note, Account and Booking models', () => {
+    it('compiles the Note and Account models', () => {
         const { models } = buildPorts();
-        expect(models.Booking.modelName).toBe('Booking');
         expect(models.Note.modelName).toBe('Note');
         expect(models.Account.modelName).toBe('Account');
     });

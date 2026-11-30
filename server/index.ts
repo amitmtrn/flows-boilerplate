@@ -3,12 +3,12 @@
  *
  * Boot sequence:
  *   1. `bootPorts()` connects Mongo and builds the ports (log, clock, ids, config, firebase,
- *      db, models, idempotency, jobs). Ports are the only way actions reach I/O.
+ *      db, models, idempotency). Ports are the only way actions reach I/O.
  *   2. `new Flows({ ports })` — the framework deep-freezes the ports and gives each execution
  *      a fresh `unsafe.state`. Hooks attach timing/logging.
  *   3. `registerFolder(src/flows)` — every *.ts under src/flows becomes a flow named after its
  *      path (`note/create_note`).
- *   4. Start background triggers (interval sweep, job worker).
+ *   4. Start background triggers (the interval sweep).
  *   5. Register HTTP routes and listen. http-trigger prefixes every route with /api/ and falls
  *      back to static/index.html for unmatched GETs, so the SPA and the API share one origin.
  */
@@ -19,7 +19,6 @@ import { bootPorts } from '@infra/boot';
 import { logger } from '@infra/logger';
 import { disconnectMongo } from '@infra/mongo';
 import { startArchiveSweep } from './src/triggers/interval';
-import { startJobWorker } from './src/triggers/jobs';
 
 (async () => {
     const ports = await bootPorts();
@@ -77,15 +76,14 @@ import { startJobWorker } from './src/triggers/jobs';
     }]);
 
     startArchiveSweep(flows, ports);
-    startJobWorker(flows, ports);
 
     const corsOptions = {
         origin: ports.config.corsOrigins(),
         methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         allowedHeaders: [
             'Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin', 'Locale',
-            // UI flows: idempotent writes, run tracing and SSE resume (see client/src/infra/serverPort.ts).
-            'Idempotency-Key', 'X-Flow-Trace', 'Last-Event-ID', 'Cache-Control',
+            // UI flows: idempotent writes and run tracing (see client/src/infra/serverPort.ts).
+            'Idempotency-Key', 'X-Flow-Trace',
         ],
         credentials: true,
         maxAge: 86400,
