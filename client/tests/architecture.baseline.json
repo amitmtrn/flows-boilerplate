@@ -1,0 +1,4 @@
+{
+  "description": "UI ratchet baseline (tests/architecture.test.ts). Each entry tolerates `count` violations of `rule` in `file`, with the `reason` it is still there. The list can only shrink: a new violation fails the test, and so does fixing one without lowering (or removing) its entry.",
+  "entries": []
+}
