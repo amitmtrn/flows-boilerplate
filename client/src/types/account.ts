@@ -7,7 +7,6 @@ export interface Account {
   role: 'user' | 'admin';
   settings: {
     locale: string;
-    theme: 'system' | 'light' | 'dark';
   };
   createdAt: string;
 }

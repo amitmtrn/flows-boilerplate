@@ -8,7 +8,7 @@ export const account = (overrides: Partial<Account> = {}): Account => ({
   name: 'Ada Lovelace',
   photoURL: null,
   role: 'user',
-  settings: { locale: 'en', theme: 'system' },
+  settings: { locale: 'en' },
   createdAt: '2030-01-01T09:00:00.000Z',
   ...overrides,
 });

@@ -4,7 +4,6 @@ export type AccountRole = 'user' | 'admin';
 
 export interface IAccountSettings {
     locale: string;
-    theme: 'system' | 'light' | 'dark';
 }
 
 export interface IAccount extends Document {

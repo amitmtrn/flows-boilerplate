@@ -57,7 +57,7 @@ static/               SPA assets; the client build lands here
 |---|---|---|---|
 | `GET` | `/api/health` | — | uptime, mongo state, firebase state |
 | `GET` | `/api/account` | ✔ | current account |
-| `PATCH` | `/api/account` | ✔ | `name`, `settings.locale`, `settings.theme` |
+| `PATCH` | `/api/account` | ✔ | `name`, `settings.locale` |
 | `GET` | `/api/notes` | ✔ | `?page&limit&archived&tag` |
 | `POST` | `/api/notes` | ✔ | `{ title, body?, tags? }` → 201; optional `Idempotency-Key` header |
 | `GET` | `/api/notes/:id` | ✔ | 404 when not yours |
