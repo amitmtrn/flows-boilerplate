@@ -24,7 +24,7 @@ export const SignedIn: Story = {
   },
 };
 
-export const OnBookings: Story = { parameters: { app: { route: '/bookings', auth: { signOut, account: account({ name: null }) } } } };
+export const OnArchived: Story = { parameters: { app: { route: '/notes/archived', auth: { signOut, account: account({ name: null }) } } } };
 
 export const SignedOut: Story = {
   parameters: { app: { route: '/login', auth: { status: 'anonymous', account: null } } },

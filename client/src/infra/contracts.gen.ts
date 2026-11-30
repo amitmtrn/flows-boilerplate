@@ -16,83 +16,29 @@ export interface ServerFlows {
     input: unknown;
     output: unknown;
   };
-  'booking/confirm_booking': {
-    method: 'POST';
-    path: 'bookings/:id/confirm';
-    input: {
-      id: string;
-    };
-    output: {
-      jobId: string;
-    };
-  };
-  'booking/create_booking': {
-    method: 'POST';
-    path: 'bookings';
-    input: {
-      date: string;
-      guests: number;
-      note?: string;
-    };
-    output: {
-      _id: string;
-      date: string;
-      guests: number;
-      note: string | null;
-      status: "held" | "confirmed";
-      createdAt: string;
-      updatedAt: string;
-    };
-  };
-  'booking/list_bookings': {
-    method: 'GET';
-    path: 'bookings';
-    input: Record<string, never>;
-    output: {
-      _id: string;
-      date: string;
-      guests: number;
-      note: string | null;
-      status: "held" | "confirmed";
-      createdAt: string;
-      updatedAt: string;
-    }[];
-  };
   'health/get_health': {
     method: 'GET';
     path: 'health';
     input: unknown;
     output: unknown;
   };
-  'jobs/get_job': {
-    method: 'GET';
-    path: 'jobs/:id';
-    input: {
-      id: string;
-    };
-    output: {
-      id: string;
-      type: string;
-      status: "queued" | "running" | "done" | "failed";
-      progress: number;
-      result?: unknown;
-      error: string | null;
-      lastEventId: number;
-    };
-  };
-  'jobs/job_events': {
-    method: 'GET';
-    path: 'jobs/:id/events';
-    input: {
-      id: string;
-    };
-    output: unknown;
-  };
   'note/create_note': {
     method: 'POST';
     path: 'notes';
-    input: unknown;
-    output: unknown;
+    input: {
+      title: string;
+      body?: string;
+      tags?: string[];
+    };
+    output: {
+      _id: string;
+      title: string;
+      body: string;
+      tags: string[];
+      archived: boolean;
+      createdAt: string;
+      updatedAt: string;
+    };
   };
   'note/delete_note': {
     method: 'DELETE';
@@ -115,8 +61,22 @@ export interface ServerFlows {
   'note/update_note': {
     method: 'PUT';
     path: 'notes/:id';
-    input: unknown;
-    output: unknown;
+    input: {
+      id: string;
+      title?: string;
+      body?: string;
+      tags?: string[];
+      archived?: boolean;
+    };
+    output: {
+      _id: string;
+      title: string;
+      body: string;
+      tags: string[];
+      archived: boolean;
+      createdAt: string;
+      updatedAt: string;
+    };
   };
 }
 
@@ -126,12 +86,7 @@ export type ServerFlowId = keyof ServerFlows;
 export const serverRoutes: { readonly [K in ServerFlowId]: { readonly method: ServerFlows[K]['method']; readonly path: ServerFlows[K]['path'] } } = {
   'account/get_account': { method: 'GET', path: 'account' },
   'account/update_account': { method: 'PATCH', path: 'account' },
-  'booking/confirm_booking': { method: 'POST', path: 'bookings/:id/confirm' },
-  'booking/create_booking': { method: 'POST', path: 'bookings' },
-  'booking/list_bookings': { method: 'GET', path: 'bookings' },
   'health/get_health': { method: 'GET', path: 'health' },
-  'jobs/get_job': { method: 'GET', path: 'jobs/:id' },
-  'jobs/job_events': { method: 'GET', path: 'jobs/:id/events' },
   'note/create_note': { method: 'POST', path: 'notes' },
   'note/delete_note': { method: 'DELETE', path: 'notes/:id' },
   'note/get_note': { method: 'GET', path: 'notes/:id' },

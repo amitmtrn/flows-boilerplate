@@ -13,8 +13,7 @@
   },
   "nav": {
     "notes": "Notes",
-    "archived": "Archived",
-    "bookings": "Bookings"
+    "archived": "Archived"
   },
   "notes": {
     "title": "Notes",
@@ -42,45 +41,17 @@
     "deleteConfirmBody": "This cannot be undone.",
     "loadFailed": "Could not load notes",
     "saveFailed": "Could not save the note",
-    "notFound": "Note not found"
-  },
-  "booking": {
-    "title": "Bookings",
-    "new": "New booking",
-    "yours": "Your bookings",
-    "dateLabel": "Date",
-    "guestsLabel": "Guests",
-    "noteLabel": "Note",
-    "notePlaceholder": "Anything we should know?",
-    "submit": "Book",
-    "submitting": "Booking…",
-    "confirm": "Confirm",
-    "confirming": "Confirming… {{progress}}%",
-    "guests_one": "{{count}} guest",
-    "guests_other": "{{count}} guests",
-    "empty": "No bookings yet",
-    "emptyDescription": "Pick a date to make your first booking.",
-    "loadFailed": "Could not load bookings",
-    "created": "Booking created",
-    "createFailed": "Could not create the booking. Please try again.",
-    "confirmed": "Booking confirmed",
-    "confirmFailed": "Could not confirm the booking. Please try again.",
-    "status": {
-      "pending": "Saving…",
-      "held": "Held",
-      "confirmed": "Confirmed"
-    },
+    "notFound": "Note not found",
+    "saving": "Saving…",
     "errors": {
-      "pastDate": "Pick today or a later date.",
-      "invalid": "Check the date and the number of guests."
+      "title": "Give the note a title (up to 200 characters).",
+      "invalid": "Check the title and the body."
     }
   },
   "common": {
     "retry": "Retry",
     "back": "Back",
     "language": "Language",
-    "themeDark": "Switch to dark theme",
-    "themeLight": "Switch to light theme",
     "error": "Something went wrong"
   }
 }

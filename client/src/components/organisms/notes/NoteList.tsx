@@ -9,15 +9,25 @@ import { ConfirmDialog } from '@/components/molecules/ConfirmDialog';
 import { EmptyState } from '@/components/molecules/EmptyState';
 import { NoteCard } from '@/components/molecules/NoteCard';
 import { useDeleteNote, useNotes, useUpdateNote } from '@/hooks/useNotes';
+import { pendingAsNote } from '@/lib/note';
+import { useAppSelector } from '@/store/hooks';
+import { selectPendingNotes } from '@/store/slices/noteUiSlice';
 import type { Note } from '@/types/note';
+
+const noop = () => undefined;
 
 interface NoteListProps {
   archived?: boolean;
 }
 
 /**
- * Organism: owns the data for this section — queries, mutations, navigation and toasts. The
- * molecules below it stay presentational, which is what makes them reusable elsewhere.
+ * Organism: the notes of the signed-in account.
+ *   • reads   server rows from TanStack Query (`useNotes`), and the saves that are in flight
+ *             from the store (written by the UI flow `note/submit_note`): a new note shows as
+ *             an optimistic card, an edited one as a busy card
+ *   • writes  archive and delete are one-step mutations (hooks); creating and editing is a UI
+ *             flow, started by NoteForm
+ * The molecules below it stay presentational, which is what makes them reusable elsewhere.
  */
 export function NoteList({ archived = false }: NoteListProps) {
   const { t } = useTranslation();
@@ -27,6 +37,9 @@ export function NoteList({ archived = false }: NoteListProps) {
   const { data, isPending, isError, refetch } = useNotes({ archived });
   const updateNote = useUpdateNote();
   const deleteNote = useDeleteNote();
+  const pending = useAppSelector(selectPendingNotes);
+  const creating = archived ? [] : pending.filter((save) => save.id === null);
+  const savingIds = new Set(pending.map((save) => save.id));
 
   const handleToggleArchive = (note: Note) => {
     updateNote.mutate(
@@ -65,7 +78,7 @@ export function NoteList({ archived = false }: NoteListProps) {
     );
   }
 
-  if (data.notes.length === 0) {
+  if (data.notes.length === 0 && creating.length === 0) {
     return (
       <EmptyState
         icon={FileText}
@@ -84,11 +97,23 @@ export function NoteList({ archived = false }: NoteListProps) {
   return (
     <>
       <div className="space-y-3">
+        {creating.map((save) => (
+          <NoteCard
+            key={save.tempId}
+            note={pendingAsNote(save)}
+            pending
+            onEdit={noop}
+            onDelete={noop}
+            onToggleArchive={noop}
+          />
+        ))}
+
         {data.notes.map((note) => (
           <NoteCard
             key={note._id}
             note={note}
-            isBusy={updateNote.isPending || deleteNote.isPending}
+            flowId={note._id}
+            isBusy={updateNote.isPending || deleteNote.isPending || savingIds.has(note._id)}
             onEdit={(target) => navigate(`/notes/${target._id}`)}
             onDelete={setPendingDelete}
             onToggleArchive={handleToggleArchive}

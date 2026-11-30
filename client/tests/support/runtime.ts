@@ -27,8 +27,8 @@ export function startRuntime(fakes: Fakes, options: { scope?: boolean } = {}) {
     runtime,
     emit,
     statuses,
-    /** Holds the `booking/` route scope, like the Booking page does while it is mounted. */
-    release: options.scope === false ? () => undefined : runtime.trigger.scope('booking/'),
+    /** Holds the `note/` route scope, like the notes section does while it is mounted. */
+    release: options.scope === false ? () => undefined : runtime.trigger.scope('note/'),
     statusOf: (event: keyof UiEvents) => fakes.state().flows.byEvent[event],
     names: (event: keyof UiEvents) => statuses.filter((s) => s.event === event).map((s) => s.status),
   };

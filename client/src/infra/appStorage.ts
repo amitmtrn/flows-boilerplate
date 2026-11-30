@@ -1,10 +1,8 @@
 /**
- * localStorage / sessionStorage access for app-level settings (language, theme) and sign-out
- * cleanup. The keys are the pure constants of `lib/storageKeys.ts`.
- *
- * UI flows do not use this: they reach storage through the `storage` port (storagePort.ts).
+ * localStorage access for app-level settings (the language) and sign-out cleanup. The keys are
+ * the pure constants of `lib/storageKeys.ts`.
  */
-import { SESSION_KEYS, STORAGE_KEYS, type StorageKey } from '@/lib/storageKeys';
+import { STORAGE_KEYS, type StorageKey } from '@/lib/storageKeys';
 
 /** localStorage throws in private-mode Safari and inside some webviews — never let it break a render. */
 export function readStorage(key: StorageKey): string | null {
@@ -30,9 +28,4 @@ export function clearAppStorage(): void {
     /* storage unavailable — non-fatal */
   }
 
-  try {
-    for (const key of Object.values(SESSION_KEYS)) sessionStorage.removeItem(key);
-  } catch {
-    /* storage unavailable — non-fatal */
-  }
 }

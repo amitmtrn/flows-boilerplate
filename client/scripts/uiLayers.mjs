@@ -199,8 +199,8 @@ const SYNTAX = {
   ],
   style: [
     { selector: "JSXAttribute[name.name='style']", message: 'UI-007: no inline style. Use Tailwind theme classes (tokens).' },
-    { selector: `Literal[value=${COLOUR_LITERAL}]`, message: 'UI-007: no colour literal. Use a token class (bg-primary, text-norn-gold-text, ...).' },
-    { selector: `TemplateElement[value.raw=${COLOUR_LITERAL}]`, message: 'UI-007: no colour literal. Use a token class (bg-primary, text-norn-gold-text, ...).' },
+    { selector: `Literal[value=${COLOUR_LITERAL}]`, message: 'UI-007: no colour literal. Use a token class (bg-primary, text-muted-foreground, ...).' },
+    { selector: `TemplateElement[value.raw=${COLOUR_LITERAL}]`, message: 'UI-007: no colour literal. Use a token class (bg-primary, text-muted-foreground, ...).' },
   ],
 };
 
@@ -209,7 +209,7 @@ export function eslintLayerConfigs() {
   return LAYERS.map((layer) => {
     const globals = [
       ...(layer.checks.includes('io') ? IO_GLOBALS.map((name) => ({ name, message: 'UI-004: no network I/O here. Read through a hook in src/hooks/, write by emitting an event.' })) : []),
-      ...(layer.checks.includes('browser-free') ? BROWSER_GLOBALS.map((name) => ({ name, message: 'UIF-001: flows code is browser-free. Reach the browser through a port on `unsafe` (dom, storage, nav, server).' })) : []),
+      ...(layer.checks.includes('browser-free') ? BROWSER_GLOBALS.map((name) => ({ name, message: 'UIF-001: flows code is browser-free. Reach the browser through a port on `unsafe` (dom, nav, server, cache).' })) : []),
     ];
     const syntax = layer.checks.flatMap((check) => SYNTAX[check] ?? []);
     const base = `src/${layer.dir}/**/*.{ts,tsx}`;

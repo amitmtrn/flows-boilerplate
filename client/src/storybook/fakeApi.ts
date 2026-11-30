@@ -5,7 +5,7 @@
  *
  * A story declares the "server" it talks to:
  *
- *   parameters: { app: { api: { 'GET bookings': [booking()], 'PUT notes/*': (req) => ({ ...note, ...req.body }) } } }
+ *   parameters: { app: { api: { 'GET notes': [note()], 'PUT notes/*': (req) => ({ ...note(), ...req.body }) } } }
  *
  * A handler is a value, a function of the request, `PENDING` (never answers: loading states) or
  * an `ApiError` (rejects). `*` at the end of a path matches the rest. A request without a handler

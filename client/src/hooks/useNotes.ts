@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiRequestPaged, type Pagination } from '@/infra/apiClient';
 import { queryKeys } from '@/lib/queryKeys';
-import type { CreateNoteInput, Note, UpdateNoteInput } from '@/types/note';
+import type { Note, UpdateNoteInput } from '@/types/note';
 
 /**
- * Server state for notes. Every component reads notes through these hooks — no component calls
- * the api client directly, so caching and invalidation stay in one place.
+ * Server state for notes: the READ side, plus the two one-step writes (archive, delete).
+ * Creating and editing a note is a UI flow (`note/submit_note`), which updates and invalidates
+ * these queries through the cache port. No component calls the api client directly.
  */
 
 interface NotesFilters {
@@ -36,17 +37,6 @@ export function useNote(id: string | undefined) {
     queryKey: queryKeys.notes.detail(id ?? ''),
     queryFn: () => api.get<Note>(`notes/${id}`),
     enabled: Boolean(id),
-  });
-}
-
-export function useCreateNote() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (input: CreateNoteInput) => api.post<Note>('notes', input),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.notes.lists() });
-    },
   });
 }
 

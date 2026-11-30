@@ -102,7 +102,7 @@ const calleeName = (call: ts.CallExpression) => (ts.isIdentifier(call.expression
 
 const stringOf = (node: ts.Node | undefined) => (node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null);
 
-/** `{ type: 'dom', event: 'booking.submit' }` entries of a flow file's `export const triggers = [...]`. */
+/** `{ type: 'dom', event: 'note.submit' }` entries of a flow file's `export const triggers = [...]`. */
 function domTriggers(sf: ts.SourceFile): Array<{ event: string; line: number }> {
   const found: Array<{ event: string; line: number }> = [];
   for (const statement of sf.statements) {
@@ -192,7 +192,7 @@ export function checkUi(files: Record<string, string>): UiReport {
         const literal = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isJsxText(node)
           ? node.text : null;
         const colour = literal !== null && !ts.isImportDeclaration(node.parent) ? COLOUR_LITERAL.exec(literal) : null;
-        if (colour) report('UI-007', file, lineOf(sf, node), `colour literal "${colour[0]}": use a token class (bg-primary, text-norn-gold-text, ...)`);
+        if (colour) report('UI-007', file, lineOf(sf, node), `colour literal "${colour[0]}": use a token class (bg-primary, text-muted-foreground, ...)`);
       }
 
       // UI-005: collect what is emitted.

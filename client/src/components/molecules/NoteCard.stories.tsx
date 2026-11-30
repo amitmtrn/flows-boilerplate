@@ -27,3 +27,4 @@ export const Default: Story = {
 export const Archived: Story = { args: { note: note({ archived: true }) } };
 export const TitleOnly: Story = { args: { note: note({ body: '', tags: [] }) } };
 export const Busy: Story = { args: { isBusy: true } };
+export const Pending: Story = { args: { pending: true, note: note({ body: '' }) } };

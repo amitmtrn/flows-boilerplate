@@ -36,7 +36,7 @@ export function LoginForm() {
         </Button>
 
         {!isConfigured ? (
-          <p className="text-sm text-norn-error-text">{t('auth.notConfigured')}</p>
+          <p className="text-sm text-destructive">{t('auth.notConfigured')}</p>
         ) : null}
       </CardContent>
     </Card>

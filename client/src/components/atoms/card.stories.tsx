@@ -15,14 +15,14 @@ export const Default: Story = {
   render: (args) => (
     <Card {...args}>
       <CardHeader>
-        <CardTitle>New booking</CardTitle>
-        <CardDescription>Pick a date and the number of guests.</CardDescription>
+        <CardTitle>New note</CardTitle>
+        <CardDescription>A title, a body and a few tags.</CardDescription>
       </CardHeader>
       <CardContent>
-        <p className="text-sm text-muted-foreground">The card surface is the panel token; its border is the line token.</p>
+        <p className="text-sm text-muted-foreground">The card surface is the surface token; its border is the border token.</p>
       </CardContent>
       <CardFooter className="justify-end">
-        <Button>Book</Button>
+        <Button>Save</Button>
       </CardFooter>
     </Card>
   ),

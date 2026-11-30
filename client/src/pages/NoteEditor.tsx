@@ -1,13 +1,16 @@
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Skeleton } from '@/components/atoms/skeleton';
-import { toast } from '@/components/atoms/sonner';
 import { EmptyState } from '@/components/molecules/EmptyState';
 import { NoteForm } from '@/components/organisms/notes/NoteForm';
 import { AppShell } from '@/components/templates/AppShell';
-import { useCreateNote, useNote, useUpdateNote } from '@/hooks/useNotes';
+import { useNote } from '@/hooks/useNotes';
 
-/** Page: handles both create and edit, deciding which by the route param. */
+/**
+ * Page: handles both create and edit, deciding which by the route param. It reads the note (a
+ * TanStack Query hook) and picks the template; SAVING is not its business: NoteForm raises
+ * `flows:note.submit` and the UI flow `note/submit_note` does the rest, navigation included.
+ */
 export default function NoteEditor() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -15,25 +18,6 @@ export default function NoteEditor() {
   const isNew = id === 'new' || id === undefined;
 
   const { data: note, isPending, isError } = useNote(isNew ? undefined : id);
-  const createNote = useCreateNote();
-  const updateNote = useUpdateNote();
-
-  const handleSubmit = (values: { title: string; body: string; tags: string[] }) => {
-    const options = {
-      onSuccess: () => {
-        toast.success(isNew ? t('notes.created') : t('notes.updated'));
-        navigate('/notes');
-      },
-      onError: (error: Error) => toast.error(t('notes.saveFailed'), { description: error.message }),
-    };
-
-    if (isNew) {
-      createNote.mutate(values, options);
-      return;
-    }
-
-    updateNote.mutate({ id: id!, ...values }, options);
-  };
 
   if (!isNew && isPending) {
     return (
@@ -54,12 +38,7 @@ export default function NoteEditor() {
   return (
     <AppShell title={isNew ? t('notes.new') : t('notes.edit')}>
       <div className="max-w-2xl">
-        <NoteForm
-          note={isNew ? undefined : note}
-          isSubmitting={createNote.isPending || updateNote.isPending}
-          onSubmit={handleSubmit}
-          onCancel={() => navigate('/notes')}
-        />
+        <NoteForm note={isNew ? undefined : note} onCancel={() => navigate('/notes')} />
       </div>
     </AppShell>
   );

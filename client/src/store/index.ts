@@ -1,7 +1,7 @@
 import { configureStore, combineReducers, createAction, type Action } from '@reduxjs/toolkit';
 import accountReducer from './slices/accountSlice';
-import bookingUiReducer from './slices/bookingUiSlice';
 import flowsReducer from './slices/flowsSlice';
+import noteUiReducer from './slices/noteUiSlice';
 import uiReducer from './slices/uiSlice';
 
 /**
@@ -16,7 +16,7 @@ const appReducer = combineReducers({
   ui: uiReducer,
   // Status of every UI flow run, fed by the dom trigger (triggers/dom.ts).
   flows: flowsReducer,
-  bookingUi: bookingUiReducer,
+  noteUi: noteUiReducer,
 });
 
 const rootReducer = (state: ReturnType<typeof appReducer> | undefined, action: Action) => {

@@ -13,8 +13,7 @@
   },
   "nav": {
     "notes": "פתקים",
-    "archived": "בארכיון",
-    "bookings": "הזמנות"
+    "archived": "בארכיון"
   },
   "notes": {
     "title": "פתקים",
@@ -42,46 +41,17 @@
     "deleteConfirmBody": "לא ניתן לבטל את הפעולה.",
     "loadFailed": "לא ניתן לטעון את הפתקים",
     "saveFailed": "לא ניתן לשמור את הפתק",
-    "notFound": "הפתק לא נמצא"
-  },
-  "booking": {
-    "title": "הזמנות",
-    "new": "הזמנה חדשה",
-    "yours": "ההזמנות שלכם",
-    "dateLabel": "תאריך",
-    "guestsLabel": "אורחים",
-    "noteLabel": "הערה",
-    "notePlaceholder": "משהו שכדאי שנדע?",
-    "submit": "הזמנה",
-    "submitting": "מזמין…",
-    "confirm": "אישור",
-    "confirming": "מאשר… {{progress}}%",
-    "guests_one": "אורח אחד",
-    "guests_two": "שני אורחים",
-    "guests_other": "{{count}} אורחים",
-    "empty": "אין עדיין הזמנות",
-    "emptyDescription": "בחרו תאריך כדי ליצור את ההזמנה הראשונה.",
-    "loadFailed": "לא ניתן לטעון את ההזמנות",
-    "created": "ההזמנה נוצרה",
-    "createFailed": "לא ניתן ליצור את ההזמנה. נסו שוב.",
-    "confirmed": "ההזמנה אושרה",
-    "confirmFailed": "לא ניתן לאשר את ההזמנה. נסו שוב.",
-    "status": {
-      "pending": "שומר…",
-      "held": "שמורה",
-      "confirmed": "מאושרת"
-    },
+    "notFound": "הפתק לא נמצא",
+    "saving": "שומר…",
     "errors": {
-      "pastDate": "בחרו את היום או תאריך מאוחר יותר.",
-      "invalid": "בדקו את התאריך ואת מספר האורחים."
+      "title": "תנו לפתק כותרת (עד 200 תווים).",
+      "invalid": "בדקו את הכותרת ואת התוכן."
     }
   },
   "common": {
     "retry": "נסו שוב",
     "back": "חזרה",
     "language": "שפה",
-    "themeDark": "מעבר לערכת נושא כהה",
-    "themeLight": "מעבר לערכת נושא בהירה",
     "error": "משהו השתבש"
   }
 }

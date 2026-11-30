@@ -44,7 +44,7 @@ describe('UI ratchet: client/src', () => {
   const { violations, warnings } = checkUi(files);
 
   it('scans the real tree', () => {
-    expect(Object.keys(files).length).toBeGreaterThan(100);
+    expect(Object.keys(files).length).toBeGreaterThan(80);
     for (const layer of ['atoms', 'molecules', 'organisms', 'templates', 'pages', 'stories', 'flows', 'actions', 'lib']) {
       expect(Object.keys(files).some((file) => layerOf(file)?.name === layer), layer).toBe(true);
     }
@@ -80,7 +80,7 @@ describe('UI ratchet: client/src', () => {
   });
 
   it('every event a flow listens to is emitted somewhere in src/', () => {
-    // Today all five have an emitter; if one becomes external, document it in the flow (see UI-006).
+    // Today both have an emitter; if one becomes external, document it in the flow (see UI-006).
     expect(warnings).toEqual([]);
   });
 
@@ -88,20 +88,20 @@ describe('UI ratchet: client/src', () => {
     const copy = { ...files };
     copy['components/atoms/button.tsx'] += "\nimport { store } from '@/store';\nexport const leak = store;\n";
     copy['components/molecules/NoteCard.tsx'] += "\nexport const paint = { color: '#ff0000' };\n";
-    delete copy['components/organisms/booking/BookingForm.stories.tsx'];
-    copy['actions/booking/forgetJob.ts'] += '\nexport const where = window.location.href;\n';
-    copy['components/organisms/booking/BookingList.tsx'] = copy['components/organisms/booking/BookingList.tsx']!.replace("emit('booking.confirm'", "emit('booking.confrim'");
-    expect(copy['components/organisms/booking/BookingList.tsx']).toContain('booking.confrim');
+    delete copy['components/organisms/notes/NoteList.stories.tsx'];
+    copy['actions/note/showPending.ts'] += '\nexport const where = window.location.href;\n';
+    copy['components/organisms/notes/NoteForm.tsx'] = copy['components/organisms/notes/NoteForm.tsx']!.replace("emit('note.submit'", "emit('note.sumbit'");
+    expect(copy['components/organisms/notes/NoteForm.tsx']).toContain('note.sumbit');
 
     const found = checkUi(copy).violations;
-    // The typo also leaves `booking.confirm` without an emitter: that one is only a warning.
-    expect(checkUi(copy).warnings.map((w) => w.message)).toEqual([expect.stringContaining('"booking.confirm"')]);
+    // The typo also leaves `note.submit` without an emitter: that one is only a warning.
+    expect(checkUi(copy).warnings.map((w) => w.message)).toEqual([expect.stringContaining('"note.submit"')]);
     expect(countViolations(found)).toEqual({
       'UI-003': { 'components/atoms/button.tsx': 1 },
-      'UI-005': { 'components/organisms/booking/BookingList.tsx': 1 },
+      'UI-005': { 'components/organisms/notes/NoteForm.tsx': 1 },
       'UI-007': { 'components/molecules/NoteCard.tsx': 1 },
-      'UI-008': { 'components/organisms/booking/BookingForm.tsx': 1 },
-      'UIF-001': { 'actions/booking/forgetJob.ts': 1 },
+      'UI-008': { 'components/organisms/notes/NoteList.tsx': 1 },
+      'UIF-001': { 'actions/note/showPending.ts': 1 },
     });
   });
 });
@@ -138,7 +138,7 @@ describe('UI-001: imports only point down the layers', () => {
     expect(rulesOf({ 'actions/x/a.ts': "import { api } from '@/infra/apiClient';\nexport const a = api;" })).toEqual(['UI-001']);
     expect(rulesOf({ 'actions/x/a.ts': "import { store } from '@/store';\nexport const a = store;" })).toEqual(['UI-001']);
     expect(rulesOf({ 'actions/x/a.ts': "import { other } from '@/actions/x/other';\nexport const a = other;" })).toEqual(['UI-001']);
-    expect(rulesOf({ 'actions/x/a.ts': "import { pendingAdded } from '@/store/slices/bookingUiSlice';\nimport { localDate } from '@/lib/booking';\nexport const a = [pendingAdded, localDate];" })).toEqual([]);
+    expect(rulesOf({ 'actions/x/a.ts': "import { pendingAdded } from '@/store/slices/noteUiSlice';\nimport { parseTags } from '@/lib/note';\nexport const a = [pendingAdded, parseTags];" })).toEqual([]);
     expect(rulesOf({ 'lib/x.ts': "import { readStorage } from '@/infra/appStorage';\nexport const a = readStorage;" })).toEqual(['UI-001']);
     expect(rulesOf({ 'flows/x/f.ts': `import other from '@/flows/x/other';\n${flow('a.b')}export const o = other;`, 'hooks/h.ts': "emit('a.b', {});" })).toEqual(['UI-001']);
   });
@@ -181,9 +181,9 @@ describe('UI-004: no fetch, apiClient, infra/* or server.call in any component',
     ['EventSource', "export const load = () => new EventSource('/api/jobs/1/events');"],
     ['apiClient', "import { api } from '@/infra/apiClient';\nexport const load = () => api.get('notes');"],
     ['infra/*', "import { buildPorts } from '@/infra/ports';\nexport const p = buildPorts;"],
-    ['server.call', "export const run = (unsafe: any) => unsafe.server.call('booking/create_booking', {});"],
+    ['server.call', "export const run = (unsafe: any) => unsafe.server.call('note/create_note', {});"],
     ['running a flow', "import { Flows } from '@codeinkit/flows/core';\nexport const f = Flows;"],
-    ['a flow file', "import submit from '@/flows/booking/submit_booking';\nexport const f = submit;"],
+    ['a flow file', "import submit from '@/flows/note/submit_note';\nexport const f = submit;"],
   ];
 
   it.each(cases)('flags %s in organisms and pages', (_name, text) => {
@@ -198,7 +198,7 @@ describe('UI-004: no fetch, apiClient, infra/* or server.call in any component',
 
   it('stories never import infra: the fakes live in @/storybook', () => {
     expect(rulesOf({ 'components/atoms/a.stories.tsx': "import { api } from '@/infra/apiClient';\nexport default { title: String(api) };" })).toEqual(['UI-004']);
-    expect(rulesOf({ 'components/atoms/a.stories.tsx': "import { PENDING } from '@/storybook/fakeApi';\nimport { pendingAdded } from '@/store/slices/bookingUiSlice';\nexport default { title: String(PENDING) + pendingAdded };" })).toEqual([]);
+    expect(rulesOf({ 'components/atoms/a.stories.tsx': "import { PENDING } from '@/storybook/fakeApi';\nimport { pendingAdded } from '@/store/slices/noteUiSlice';\nexport default { title: String(PENDING) + pendingAdded };" })).toEqual([]);
   });
 
   it('a local variable named fetch is not the global', () => {
@@ -213,8 +213,8 @@ describe('UI-005 / UI-006: events and flows match', () => {
   });
 
   it('UI-005: an emitted event without a dom-trigger flow is an error', () => {
-    const report = checkUi({ ...organism('booking.sumbit'), 'flows/booking/submit.ts': flow('booking.submit') });
-    expect(report.violations).toMatchObject([{ rule: 'UI-005', file: 'components/organisms/x/O.tsx', message: expect.stringContaining('flows:booking.sumbit') }]);
+    const report = checkUi({ ...organism('note.sumbit'), 'flows/note/submit.ts': flow('note.submit') });
+    expect(report.violations).toMatchObject([{ rule: 'UI-005', file: 'components/organisms/x/O.tsx', message: expect.stringContaining('flows:note.sumbit') }]);
   });
 
   it('UI-005: sees every way to emit (useEmit, the emitter, the dom port, a raw CustomEvent)', () => {
@@ -238,7 +238,7 @@ describe('UI-005 / UI-006: events and flows match', () => {
   });
 
   it('UI-006: an emitter, or a documented external source, settles it', () => {
-    expect(checkUi({ ...organism('booking.submit'), 'flows/booking/submit.ts': flow('booking.submit') })).toEqual({ violations: [], warnings: [] });
+    expect(checkUi({ ...organism('note.submit'), 'flows/note/submit.ts': flow('note.submit') })).toEqual({ violations: [], warnings: [] });
     expect(checkUi({ 'flows/push/received.ts': flow('push.received', ' * EXTERNAL: push.received  the native push plugin (capacitor)\n') })).toEqual({ violations: [], warnings: [] });
   });
 });
@@ -256,7 +256,7 @@ describe('UI-007: no hex colours or inline style in components', () => {
   });
 
   it('allows token classes, ids and anchors', () => {
-    expect(rulesOf({ 'pages/P.tsx': 'export const X = () => <a href="#top" id="main" className="bg-primary text-norn-gold-text">#1 in the list</a>;' })).toEqual([]);
+    expect(rulesOf({ 'pages/P.tsx': 'export const X = () => <a href="#top" id="main" className="bg-primary text-muted-foreground">#1 in the list</a>;' })).toEqual([]);
   });
 });
 
@@ -281,7 +281,7 @@ describe('UIF-001: flows code is browser-free', () => {
   it('flags React, and leaves ports and comments alone', () => {
     expect(rulesOf({ 'lib/x.ts': "import { useState } from 'react';\nexport const x = useState;" })).toEqual(['UIF-001']);
     expect(rulesOf({ 'actions/x/a.ts': "import { useSelector } from 'react-redux';\nexport const x = useSelector;" })).toEqual(['UIF-001']);
-    expect(rulesOf({ 'actions/x/a.ts': '// reads window.location through the port, never fetch\nexport function a(d: object, unsafe: any) { unsafe.storage.get("k"); unsafe.nav.go("/"); return { ...d, document: 1 }; }' })).toEqual([]);
+    expect(rulesOf({ 'actions/x/a.ts': '// reads window.location through the port, never fetch\nexport function a(d: object, unsafe: any) { unsafe.cache.invalidate(["k"]); unsafe.nav.go("/"); return { ...d, document: 1 }; }' })).toEqual([]);
   });
 
   it('infra is where the browser lives', () => {

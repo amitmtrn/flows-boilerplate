@@ -4,6 +4,7 @@ import { Toaster } from '@/components/atoms/sonner';
 import { NoteList } from '@/components/organisms/notes/NoteList';
 import { ApiError, PENDING, fakeApiCalls, type FakeRequest } from '@/storybook/fakeApi';
 import { note } from '@/storybook/fixtures';
+import { pendingAdded } from '@/store/slices/noteUiSlice';
 
 const notes = [
   note({ _id: 'n1', title: 'Groceries' }),
@@ -55,6 +56,27 @@ export const ArchiveFlow: Story = {
     await waitFor(() => expect(fakeApiCalls()).toContainEqual(
       expect.objectContaining({ method: 'PUT', path: 'notes/n1', body: { archived: true } }),
     ));
+  },
+};
+
+/** A new note is being saved: `note/submit_note` put an optimistic card in the store. */
+export const WithPendingNote: Story = {
+  parameters: { app: { route: '/notes', api, store: [pendingAdded({ tempId: 'key-1', id: null, title: 'Being saved', tags: ['new'] })] } },
+  play: async ({ canvas }) => {
+    const card = (await canvas.findByText('Being saved')).closest('[aria-busy="true"]');
+    await expect(card).not.toBeNull();
+    await expect(canvas.getByText('Groceries')).toBeInTheDocument();
+  },
+};
+
+/** An existing note is being saved: its card is busy until the flow ends. */
+export const WithNoteBeingSaved: Story = {
+  parameters: { app: { route: '/notes', api, store: [pendingAdded({ tempId: 'key-2', id: 'n1', title: 'Groceries', tags: [] })] } },
+  play: async ({ canvas }) => {
+    await canvas.findByText('Groceries');
+    const [first, second] = canvas.getAllByRole('button', { name: 'Edit' });
+    await expect(first).toBeDisabled();
+    await expect(second).toBeEnabled();
   },
 };
 

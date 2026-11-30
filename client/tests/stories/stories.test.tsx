@@ -27,8 +27,7 @@ const inputOf = (flowId: string) => flowModules[`/src/flows/${flowId}.ts`]?.inpu
 const emitted: Array<{ story: string; name: UiEventName; detail: unknown }> = [];
 
 beforeAll(() => {
-  // jsdom gaps: next-themes asks for the system colour scheme, Radix measures and scrolls.
-  window.matchMedia ??= ((query: string) => ({ matches: false, media: query, addListener: () => undefined, removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false })) as never;
+  // jsdom gaps: Radix measures and scrolls.
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
   Element.prototype.scrollIntoView ??= () => undefined;
   Element.prototype.hasPointerCapture ??= () => false;
@@ -44,7 +43,7 @@ const files = Object.entries(storyFiles).sort(([a], [b]) => a.localeCompare(b));
 
 describe('stories', () => {
   it('finds the story files', () => {
-    expect(files.length).toBeGreaterThanOrEqual(25);
+    expect(files.length).toBeGreaterThanOrEqual(18);
   });
 
   describe.each(files)('%s', (file, module) => {
@@ -74,13 +73,13 @@ describe('stories', () => {
 describe('event contract coverage', () => {
   it('the commands the organisms raise are exercised by a story', () => {
     const names = new Set(emitted.map((event) => event.name));
-    expect([...names].sort()).toEqual(['booking.confirm', 'booking.submit']);
+    expect([...names].sort()).toEqual(['note.submit']);
   });
 
   it('a detail the flow would reject fails the contract', () => {
-    const input = inputOf('booking/submit_booking')!;
-    expect(input.safeParse({ date: '2030-01-15', guests: 2 }).success).toBe(true);
-    expect(input.safeParse({ date: '15/01/2030', guests: 2 }).success).toBe(false);
-    expect(input.safeParse({ date: '2030-01-15', guests: '2' }).success).toBe(false);
+    const input = inputOf('note/submit_note')!;
+    expect(input.safeParse({ title: 'Groceries', body: '', tags: [] }).success).toBe(true);
+    expect(input.safeParse({ title: '', body: '', tags: [] }).success).toBe(false);
+    expect(input.safeParse({ title: 'Groceries', body: '', tags: 'home' }).success).toBe(false);
   });
 });

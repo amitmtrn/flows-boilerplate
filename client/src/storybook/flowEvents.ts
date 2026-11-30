@@ -8,7 +8,7 @@
 import { uiEventFlows, type UiEventName } from '@/events/events.gen';
 
 export interface CapturedFlowEvent {
-  /** Without the `flows:` prefix: `booking.submit`. */
+  /** Without the `flows:` prefix: `note.submit`. */
   name: UiEventName;
   detail: unknown;
 }

@@ -16,5 +16,5 @@ export const Default: Story = {
   },
 };
 
-export const Labelled: Story = { args: { label: 'Booking…' } };
+export const Labelled: Story = { args: { label: 'Saving…' } };
 export const Large: Story = { args: { className: 'h-8 w-8' } };

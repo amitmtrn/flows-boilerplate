@@ -7,7 +7,7 @@
  *
  * Route scoping is dom-trigger's own (0.2): flows whose id starts with a prefix in
  * `ROUTE_SCOPED` are registered as *scoped*, so they only listen while a page holds a scope
- * (`<FlowScope prefix="booking/">`, see FlowScope.tsx → `trigger.scope(prefix)`). Scopes are
+ * (`<FlowScope prefix="note/">`, see FlowScope.tsx → `trigger.scope(prefix)`). Scopes are
  * reference-counted; the last release removes those listeners and aborts their runs.
  */
 import { Flows } from '@codeinkit/flows/core';
@@ -17,7 +17,7 @@ import { flowStatusChanged } from '@/store/slices/flowsSlice';
 import type { Ports } from '@/infra/unsafe';
 
 /** Flow-id prefixes that only listen while their route is mounted. */
-export const ROUTE_SCOPED = ['booking/'] as const;
+export const ROUTE_SCOPED = ['note/'] as const;
 
 export interface DomRuntimeOptions {
   ports: Ports;

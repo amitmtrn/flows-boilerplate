@@ -8,4 +8,4 @@
 import { createEmitter } from '@codeinkit/dom-trigger';
 import type { UiEvents } from './events.gen';
 
-export const { emit, emitOnDocument, listen } = createEmitter<UiEvents>();
+export const { emit, listen } = createEmitter<UiEvents>();

@@ -3,7 +3,7 @@
  * server, Firebase or the app's singletons: everything a component needs is an in-memory fake.
  *
  *   withAppProviders   fresh Redux store, fresh QueryClient, MemoryRouter, a fake auth session,
- *                      i18n, the theme and the fake API (see fakeApi.ts). Configure per story:
+ *                      i18n and the fake API (see fakeApi.ts). Configure per story:
  *
  *                        parameters: { app: { route, auth, store, api } }
  *
@@ -15,7 +15,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Action } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Decorator } from '@storybook/react-vite';
-import { ThemeProvider } from 'next-themes';
 import { I18nextProvider } from 'react-i18next';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
@@ -50,7 +49,7 @@ const signedIn: AuthContextValue = {
   signOut: async () => undefined,
 };
 
-function AppProviders({ app, theme, children }: { app: AppParameters; theme: string; children: ReactNode }) {
+function AppProviders({ app, children }: { app: AppParameters; children: ReactNode }) {
   // Built once per story mount, BEFORE the first child renders (queries start in that render).
   const [env] = useState(() => {
     setFakeApi(app.api);
@@ -64,13 +63,11 @@ function AppProviders({ app, theme, children }: { app: AppParameters; theme: str
     <Provider store={env.store}>
       <QueryClientProvider client={env.queryClient}>
         <I18nextProvider i18n={i18n}>
-          <ThemeProvider attribute="data-theme" storageKey="storybook-theme" enableSystem forcedTheme={theme === 'system' ? undefined : theme}>
-            <MemoryRouter initialEntries={[app.route ?? '/']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-              <AuthContext.Provider value={{ ...signedIn, ...app.auth }}>
-                {children}
-              </AuthContext.Provider>
-            </MemoryRouter>
-          </ThemeProvider>
+          <MemoryRouter initialEntries={[app.route ?? '/']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <AuthContext.Provider value={{ ...signedIn, ...app.auth }}>
+              {children}
+            </AuthContext.Provider>
+          </MemoryRouter>
         </I18nextProvider>
       </QueryClientProvider>
     </Provider>
@@ -82,7 +79,7 @@ export const withAppProviders: Decorator = (Story, context) => {
   if (i18n.language !== locale) void i18n.changeLanguage(locale);
 
   return (
-    <AppProviders key={context.id} app={(context.parameters.app as AppParameters | undefined) ?? {}} theme={(context.globals.theme as string | undefined) ?? 'system'}>
+    <AppProviders key={context.id} app={(context.parameters.app as AppParameters | undefined) ?? {}}>
       <Story />
     </AppProviders>
   );
@@ -123,8 +120,8 @@ function FlowEventCapture({ storyId, children }: { storyId: string; children: Re
     <div ref={root} {...{ [CAPTURE_ATTRIBUTE]: storyId }}>
       {children}
       {events.length > 0 ? (
-        <aside aria-label="flows events" className="mt-6 rounded-md border border-dashed border-norn-gold bg-norn-gold-tint p-3 font-mono text-xs text-foreground">
-          <p className="mb-2 font-semibold text-norn-gold-text">{`${FLOW_EVENT_PREFIX}* events (${events.length})`}</p>
+        <aside aria-label="flows events" className="mt-6 rounded-md border border-dashed border-primary bg-muted p-3 font-mono text-xs text-foreground">
+          <p className="mb-2 font-semibold text-primary">{`${FLOW_EVENT_PREFIX}* events (${events.length})`}</p>
           <ol className="space-y-1">
             {events.map((event, index) => (
               <li key={index} data-flow-event={event.name}>
