@@ -13,10 +13,11 @@ import { gzipSync } from 'node:zlib';
 import { build } from 'vite';
 
 const CHUNK = 'vendor-flows';
-/** gzip bytes. Measured 12.9 kB when the budget was set; raise it on purpose, not by accident. */
-const BUDGET = 14 * 1024;
+/** gzip bytes. Measured 12.94 kB when the budget was set; raise it on purpose, not by accident. */
+const BUDGET = 14_000;
 
-const kb = (bytes) => `${(bytes / 1024).toFixed(2)} kB`;
+/** 1 kB = 1000 bytes, the unit Vite prints in its build output. */
+const kb = (bytes) => `${(bytes / 1000).toFixed(2)} kB`;
 
 /** `…/node_modules/@codeinkit/flows/dist/core.js` → `@codeinkit/flows` */
 function packageOf(id) {
