@@ -1,6 +1,9 @@
 /**
  * Token verification. Produces `data.firebaseUser`; it does NOT touch the database.
  *
+ * The token is read from the `Authorization: Bearer <token>` header and from nowhere else. A token
+ * in the URL (`?token=`) is not accepted: URLs end up in access logs, proxies and browser history.
+ *
  * Account provisioning is a separate, sequential step — see `getUser` in @actions/account/getUser.
  * Keeping them apart is what the "never call an action from inside another action" rule asks
  * for: a flow reads `[verifyAuthToken, getUser, ...]` and every step is independently testable.
@@ -10,15 +13,12 @@ import type { Unsafe } from '@infra/unsafe';
 
 interface AuthData {
     headers?: { authorization?: string;[key: string]: any };
-    query?: { token?: string };
 }
 
 function extractToken(data: AuthData): string | undefined {
     const header = data.headers?.authorization;
     if (header?.startsWith('Bearer ')) return header.slice('Bearer '.length).trim();
-
-    // EventSource and <img> requests cannot set headers — allow ?token= for those only.
-    return data.query?.token;
+    return undefined;
 }
 
 /** Requires a valid token. Throws 401 when absent or unverifiable. */
