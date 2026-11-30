@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Archive, ArchiveRestore, Pencil, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/atoms/badge';
@@ -12,8 +13,10 @@ interface NoteCardProps {
   onDelete: (note: Note) => void;
   onToggleArchive: (note: Note) => void;
   isBusy?: boolean;
-  /** Lets a flow find this card through the dom port (`data-flow-id`), e.g. to focus it. */
-  flowId?: string;
+  /** Scroll this card into view and focus it, in an effect of the render that shows it. */
+  reveal?: boolean;
+  /** Raised once the card took focus, so the owner can clear its request. Keep it stable (`useCallback`). */
+  onRevealed?: () => void;
   /** An optimistic card: the save has not been answered yet. */
   pending?: boolean;
 }
@@ -22,12 +25,21 @@ interface NoteCardProps {
  * Molecule: presentational only. It receives a note and raises intent through callbacks — it
  * never fetches, mutates, or reads a store. That is what keeps it reusable in any list.
  */
-export function NoteCard({ note, onEdit, onDelete, onToggleArchive, isBusy, flowId, pending }: NoteCardProps) {
+export function NoteCard({ note, onEdit, onDelete, onToggleArchive, isBusy, reveal, onRevealed, pending }: NoteCardProps) {
   const { t } = useTranslation();
+  const card = useRef<HTMLDivElement>(null);
+
+  // After the render that shows the card: it is in the document, so focus cannot miss.
+  useEffect(() => {
+    if (!reveal || !card.current) return;
+    card.current.scrollIntoView?.({ block: 'nearest' });
+    card.current.focus({ preventScroll: true });
+    onRevealed?.();
+  }, [reveal, onRevealed]);
 
   return (
     <Card
-      data-flow-id={flowId}
+      ref={card}
       tabIndex={-1}
       aria-busy={pending || undefined}
       className={cn('focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', pending && 'opacity-70')}

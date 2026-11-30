@@ -4,7 +4,7 @@ import { Toaster } from '@/components/atoms/sonner';
 import { NoteList } from '@/components/organisms/notes/NoteList';
 import { ApiError, PENDING, fakeApiCalls, type FakeRequest } from '@/storybook/fakeApi';
 import { note } from '@/storybook/fixtures';
-import { pendingAdded } from '@/store/slices/noteUiSlice';
+import { pendingAdded, revealRequested } from '@/store/slices/noteUiSlice';
 
 const notes = [
   note({ _id: 'n1', title: 'Groceries' }),
@@ -77,6 +77,19 @@ export const WithNoteBeingSaved: Story = {
     const [first, second] = canvas.getAllByRole('button', { name: 'Edit' });
     await expect(first).toBeDisabled();
     await expect(second).toBeEnabled();
+  },
+};
+
+/**
+ * A note was just created: `note/reveal_note` recorded its id in the store. The card takes focus
+ * in the render that shows it (no waiting), and only that card.
+ */
+export const RevealsCreatedNote: Story = {
+  parameters: { app: { route: '/notes', api, store: [revealRequested('n2')] } },
+  play: async ({ canvas }) => {
+    const card = (await canvas.findByText('Reading list')).closest('[tabindex="-1"]');
+    await waitFor(() => expect(card).toHaveFocus());
+    await expect(canvas.getByText('Groceries').closest('[tabindex="-1"]')).not.toHaveFocus();
   },
 };
 

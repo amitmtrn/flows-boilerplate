@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { FileText, Plus } from 'lucide-react';
@@ -10,8 +10,8 @@ import { EmptyState } from '@/components/molecules/EmptyState';
 import { NoteCard } from '@/components/molecules/NoteCard';
 import { useDeleteNote, useNotes, useUpdateNote } from '@/hooks/useNotes';
 import { pendingAsNote } from '@/lib/note';
-import { useAppSelector } from '@/store/hooks';
-import { selectPendingNotes } from '@/store/slices/noteUiSlice';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { revealCleared, selectPendingNotes, selectRevealId } from '@/store/slices/noteUiSlice';
 import type { Note } from '@/types/note';
 
 const noop = () => undefined;
@@ -27,6 +27,10 @@ interface NoteListProps {
  *             an optimistic card, an edited one as a busy card
  *   • writes  archive and delete are one-step mutations (hooks); creating and editing is a UI
  *             flow, started by NoteForm
+ *   • focus   the UI flow `note/reveal_note` records the id of a note that was just created
+ *             (`revealId` in the store). The card with that id focuses itself in an effect of
+ *             the render that shows it, and the request is cleared. Nothing waits or polls: if
+ *             the list is still loading, the render that brings the card runs the effect.
  * The molecules below it stay presentational, which is what makes them reusable elsewhere.
  */
 export function NoteList({ archived = false }: NoteListProps) {
@@ -34,12 +38,26 @@ export function NoteList({ archived = false }: NoteListProps) {
   const navigate = useNavigate();
   const [pendingDelete, setPendingDelete] = useState<Note | null>(null);
 
-  const { data, isPending, isError, refetch } = useNotes({ archived });
+  const { data, isPending, isError, isFetching, refetch } = useNotes({ archived });
   const updateNote = useUpdateNote();
   const deleteNote = useDeleteNote();
   const pending = useAppSelector(selectPendingNotes);
+  const revealId = useAppSelector(selectRevealId);
+  const dispatch = useAppDispatch();
   const creating = archived ? [] : pending.filter((save) => save.id === null);
   const savingIds = new Set(pending.map((save) => save.id));
+
+  // A request this list cannot honour is dropped as soon as that is known: the list is loaded,
+  // no refetch is running and the note is not in it (another page, the archive, a failed load).
+  // Otherwise it would steal the focus whenever that note showed up later.
+  const settled = !isFetching && (isError || data !== undefined);
+  const listed = data?.notes.some((note) => note._id === revealId) ?? false;
+  const clearReveal = useCallback(() => {
+    if (revealId !== null) dispatch(revealCleared(revealId));
+  }, [dispatch, revealId]);
+  useEffect(() => {
+    if (settled && !listed) clearReveal();
+  }, [clearReveal, settled, listed]);
 
   const handleToggleArchive = (note: Note) => {
     updateNote.mutate(
@@ -112,7 +130,8 @@ export function NoteList({ archived = false }: NoteListProps) {
           <NoteCard
             key={note._id}
             note={note}
-            flowId={note._id}
+            reveal={note._id === revealId}
+            onRevealed={clearReveal}
             isBusy={updateNote.isPending || deleteNote.isPending || savingIds.has(note._id)}
             onEdit={(target) => navigate(`/notes/${target._id}`)}
             onDelete={setPendingDelete}

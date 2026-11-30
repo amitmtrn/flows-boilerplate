@@ -169,8 +169,10 @@ What it shows:
   The server wraps the write in `withIdempotency` (Mongo store, 24 h TTL), so a retry never creates
   twice. An idempotency error answers with its own status (409 in progress, 422 conflict) and a
   JSON body that carries `code`.
-- **A flow reacts to a flow.** `note/reveal_note` listens to the fact `note.created` and focuses
-  the new card through the `dom` port; the two flows only share the event name.
+- **A flow reacts to a flow.** `note/reveal_note` listens to the fact `note.created`; the two flows
+  only share the event name. It records the id of the new note in the store, and the card of that
+  note takes focus in an effect of the render that shows it (`NoteList` then clears the request).
+  A flow never looks for an element and never waits for one.
 - **Abort is not failure.** Leaving the notes section aborts its flows: the run is `cancelled`, no
   fallback runs.
 

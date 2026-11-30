@@ -11,7 +11,8 @@ Rules: [`client/ARCHITECTURE.md`](../../client/ARCHITECTURE.md) sections 3 to 8.
 
 - Command (present tense, asks): `note.duplicate`, detail `{ id }`.
 - Fact (past tense, happened): `note.created`, detail `{ id }`. It exists already, and
-  `note/reveal_note` listens to it, so the copy gets focused for free. Add a new fact only when
+  `note/reveal_note` listens to it, so the card of the copy gets focused for free (the flow records
+  the id in the store, the list focuses the card when it renders it). Add a new fact only when
   somebody listens to it: a dom trigger nobody emits is reported as a warning (UI-006).
 
 ## 2. Write the actions

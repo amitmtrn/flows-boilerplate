@@ -12,17 +12,21 @@
  * ║  the event name.                                                         ║
  * ║                                                                          ║
  * ║  ACTIONS:                                                                ║
- * ║    • revealNote             scroll to and focus the card (dom port)      ║
+ * ║    • requestReveal          store: the id of the note to focus           ║
+ * ║                                                                          ║
+ * ║  The flow never touches the DOM. NoteList reads the request and the      ║
+ * ║  card of that note focuses itself in an effect of the render that shows  ║
+ * ║  it, then the list clears the request.                                   ║
  * ║                                                                          ║
  * ╚══════════════════════════════════════════════════════════════════════════╝
  */
 import { z } from 'zod';
-import { revealNote } from '@/actions/note/revealNote';
+import { requestReveal } from '@/actions/note/requestReveal';
 
 export const triggers = [{ type: 'dom', event: 'note.created', concurrency: 'latest' }];
 
 export const input = z.object({ id: z.string().min(1) });
 
 export default [
-  revealNote,
+  requestReveal,
 ];

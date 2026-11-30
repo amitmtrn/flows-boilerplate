@@ -89,7 +89,6 @@ describe('dom port without a document (Node, SSR)', () => {
   it('does nothing and answers false', () => {
     const port = createAppDomPort();
     expect(port.emit('note.created', { id: 'n1' })).toBe(false);
-    expect(port.focus('b1')).toBe(false);
-    expect(port.scrollTo('b1')).toBe(false);
+    expect(Object.keys(port)).toEqual(['emit']); // focus is a component's job, not a flow's
   });
 });

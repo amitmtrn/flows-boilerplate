@@ -40,9 +40,6 @@ export interface Ports {
   readonly dom: {
     /** Announces a fact on the document: `flows:<event>`. True when a trigger handled it. */
     readonly emit: <K extends keyof UiEvents & string>(event: K, detail: UiEvents[K]) => boolean;
-    /** Focuses the element of a run (by runId) or the element with `data-flow-id="<id>"`. */
-    readonly focus: (id: string) => boolean;
-    readonly scrollTo: (id: string) => boolean;
   };
   readonly nav: { readonly go: (path: string) => void; readonly back: () => void };
   /** `key` is an i18n key (en + he), never display text. */

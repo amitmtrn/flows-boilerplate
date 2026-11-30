@@ -1,6 +1,6 @@
 /** The dom trigger wiring (triggers/dom.ts): status → store, route scoping, concurrency, stop. */
 import { describe, expect, it, vi } from 'vitest';
-import { getRunTarget, scopeFlows, startDomTrigger } from '@/triggers/dom';
+import { scopeFlows, startDomTrigger } from '@/triggers/dom';
 import flowsReducer, { flowStatusChanged, selectFlowStatus } from '@/store/slices/flowsSlice';
 import { deferred, fakePorts, flush } from '../support/fakePorts';
 import { flowModules, startRuntime } from '../support/runtime';
@@ -76,16 +76,17 @@ describe('status → store', () => {
   it('writes { status, runId, flowId, error } per event; an error is serialized and reported', async () => {
     const fakes = fakePorts();
     const t = startRuntime(fakes);
-    fakes.mocks.dom.scrollTo.mockImplementation(() => { throw Object.assign(new Error('no layout'), { code: 'E_DOM' }); });
+    // The runId comes from the ids port first; the next id (assignIdempotencyKey) fails.
+    fakes.mocks.ids.uuid.mockImplementationOnce(() => 'id-1').mockImplementationOnce(() => { throw Object.assign(new Error('no entropy'), { code: 'E_IDS' }); });
 
-    t.emit('note.created', { id: 'n1' });
+    t.emit('note.submit', DETAIL);
     await flush();
 
-    expect(t.statusOf('note.created')).toEqual({
-      status: 'error', runId: 'id-1', flowId: 'note/reveal_note', error: { name: 'Error', message: 'no layout', code: 'E_DOM' },
+    expect(t.statusOf('note.submit')).toEqual({
+      status: 'error', runId: 'id-1', flowId: 'note/submit_note', error: { name: 'Error', message: 'no entropy', code: 'E_IDS' },
     });
-    expect(fakes.mocks.monitor.captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ status: 'error', flowId: 'note/reveal_note' }));
-    expect(selectFlowStatus({ flows: fakes.state().flows }, 'note.submit')).toBeUndefined();
+    expect(fakes.mocks.monitor.captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ status: 'error', flowId: 'note/submit_note' }));
+    expect(selectFlowStatus({ flows: fakes.state().flows }, 'note.created')).toBeUndefined();
   });
 
   it('the slice ignores `dropped`, so a double click cannot hide a running flow', () => {
@@ -99,18 +100,14 @@ describe('concurrency: latest', () => {
   it('a newer fact aborts the run of the older one (note/reveal_note)', async () => {
     const fakes = fakePorts();
     const t = startRuntime(fakes);
-    const wait = deferred();
-    fakes.mocks.dom.scrollTo.mockReturnValueOnce(false); // first run: the card is not there yet, so it waits
-    fakes.mocks.clock.sleep.mockReturnValueOnce(wait.promise);
 
+    // Two facts in the same tick: the first run has started but not finished when the second arrives.
     t.emit('note.created', { id: 'n1' });
-    await flush();
     t.emit('note.created', { id: 'n2' });
-    wait.resolve();
     await flush();
 
     expect(t.names('note.created')).toEqual(['running', 'cancelled', 'running', 'done']);
-    expect(fakes.mocks.dom.focus.mock.calls).toEqual([['n2']]);
+    expect(fakes.state().noteUi.revealId).toBe('n2');
     expect(t.statusOf('note.created')).toMatchObject({ status: 'done', runId: 'id-2' });
   });
 });
@@ -134,7 +131,6 @@ describe('stop (HMR dispose)', () => {
     expect(t.names('note.submit')).toEqual(['running', 'cancelled']);
     expect(t.emit('note.submit', DETAIL)).toBe(false);
     expect(scopeFlows('note/')).toBeTypeOf('function'); // no runtime: a no-op release
-    expect(getRunTarget('id-1')).toBeNull();
     // The cancelled status itself is delivered before the listener goes away; nothing after it.
     expect(dispatch.mock.calls.every(([action]) => (action as { type: string }).type === 'flows/flowStatusChanged')).toBe(true);
   });
