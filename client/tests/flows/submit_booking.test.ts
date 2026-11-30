@@ -123,7 +123,7 @@ describe('booking/submit_booking: failure', () => {
     await flush();
 
     expect(t.mocks.server.call).toHaveBeenCalledTimes(3);
-    expect(t.mocks.clock.sleep.mock.calls.map(([ms]) => ms)).toEqual([1000, 2000]); // growing backoff, no jitter
+    expect((t.mocks.clock.sleep.mock.calls as unknown[][]).map(([ms]) => ms)).toEqual([1000, 2000]); // growing backoff, no jitter
     expect(t.mocks.toast.show.mock.calls).toEqual([['booking.createFailed', 'error']]);
     expect(t.state().bookingUi.pending).toEqual([]);
   });
@@ -167,7 +167,7 @@ describe('booking/submit_booking: the server finishes a write the client timed o
 
     expect(t.mocks.server.call).toHaveBeenCalledTimes(3);
     expect(t.mocks.server.call.mock.calls.map(([, o]) => o.idempotencyKey)).toEqual(['id-2', 'id-2', 'id-2']);
-    expect(t.mocks.clock.sleep.mock.calls.map(([ms]) => ms)).toEqual([1000, 2000]);
+    expect((t.mocks.clock.sleep.mock.calls as unknown[][]).map(([ms]) => ms)).toEqual([1000, 2000]);
 
     // The success steps ran: showConfirmation + announceCreated.
     expect(t.cached<Booking[]>(queryKeys.bookings.list())!.map((b) => b._id)).toEqual(['b9']);
