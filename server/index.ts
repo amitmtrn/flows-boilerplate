@@ -8,7 +8,7 @@
  *      a fresh `unsafe.state`. Hooks attach timing/logging.
  *   3. `registerFolder(src/flows)` — every *.ts under src/flows becomes a flow named after its
  *      path (`note/create_note`).
- *   4. Start background interval triggers.
+ *   4. Start background triggers (interval sweep, job worker).
  *   5. Register HTTP routes and listen. http-trigger prefixes every route with /api/ and falls
  *      back to static/index.html for unmatched GETs, so the SPA and the API share one origin.
  */
@@ -19,6 +19,7 @@ import { bootPorts } from '@infra/boot';
 import { logger } from '@infra/logger';
 import { disconnectMongo } from '@infra/mongo';
 import { startArchiveSweep } from './src/triggers/interval';
+import { startJobWorker } from './src/triggers/jobs';
 
 (async () => {
     const ports = await bootPorts();
@@ -76,6 +77,7 @@ import { startArchiveSweep } from './src/triggers/interval';
     }]);
 
     startArchiveSweep(flows, ports);
+    startJobWorker(flows, ports);
 
     const corsOptions = {
         origin: ports.config.corsOrigins(),
