@@ -1,9 +1,10 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/atoms/button';
 import { Spinner } from '@/components/atoms/spinner';
 import { BookingFields, type BookingFieldsValue } from '@/components/molecules/BookingFields';
 import { useEmit } from '@/hooks/useEmit';
+import { useFlowEvent } from '@/hooks/useFlowEvent';
 import { useFlowStatus } from '@/hooks/useFlowStatus';
 import { MAX_GUESTS, MAX_NOTE_LENGTH } from '@/lib/booking';
 
@@ -17,9 +18,13 @@ interface BookingFormProps {
 
 /**
  * Organism: collects a booking and raises the COMMAND `flows:booking.submit` from its root
- * element. That is all it does: no fetch, no mutation, no success handling. The flow
- * `booking/submit_booking` takes it from there, and the pending state comes back through
- * `useFlowStatus`, which reads what the dom trigger wrote to the store.
+ * element. That is all it does: no fetch, no mutation. The flow `booking/submit_booking` takes
+ * it from there, and the pending state comes back through `useFlowStatus`, which reads what the
+ * dom trigger wrote to the store.
+ *
+ * The note is cleared only when the FACT `flows:booking.created` arrives for a submit of this
+ * form. A submit that fails (the flow rolls back) or is cancelled leaves everything the user
+ * typed in place, ready to send again.
  */
 export function BookingForm({ initialDate = '', initialGuests = 2, minDate }: BookingFormProps) {
   const { t } = useTranslation();
@@ -28,17 +33,31 @@ export function BookingForm({ initialDate = '', initialGuests = 2, minDate }: Bo
   const { isPending, status, error } = useFlowStatus('booking.submit');
   const [value, setValue] = useState<BookingFieldsValue>({ date: initialDate, guests: String(initialGuests), note: '' });
 
+  // True from a submit of THIS form until its flow ends. `booking.submit` is `drop`, so at most
+  // one run is in flight, and a `booking.created` that arrives meanwhile is that run's.
+  const awaitingResult = useRef(false);
+
+  useFlowEvent('booking.created', () => {
+    if (!awaitingResult.current) return;
+    awaitingResult.current = false;
+    setValue((current) => ({ ...current, note: '' }));
+  });
+
+  // The run ended without announcing a booking (failed, rejected or cancelled): stop waiting,
+  // keep the form as it is. On success the fact arrives before the status changes.
+  useEffect(() => {
+    if (status !== 'running') awaitingResult.current = false;
+  }, [status]);
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
 
     const note = value.note.trim();
-    const handled = emit('booking.submit', {
+    awaitingResult.current = emit('booking.submit', {
       date: value.date,
       guests: Number(value.guests),
       ...(note ? { note } : {}),
     });
-
-    if (handled) setValue((current) => ({ ...current, note: '' }));
   };
 
   return (

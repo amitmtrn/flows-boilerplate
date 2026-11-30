@@ -4,7 +4,7 @@
  * with the right detail and shows the pending state. The flow behind the event is a stand-in
  * that never finishes: what a submit DOES is covered by tests/flows, in Node.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '@/i18n/config';
@@ -14,7 +14,7 @@ import { createStorePort } from '@/infra/storePort';
 import { createAppStore } from '@/store';
 import { FlowScope } from '@/triggers/FlowScope';
 import { startDomTrigger, type DomRuntime } from '@/triggers/dom';
-import { fakePorts } from '../support/fakePorts';
+import { deferred, fakePorts } from '../support/fakePorts';
 
 let runtime: DomRuntime | undefined;
 
@@ -27,6 +27,7 @@ afterEach(() => {
 function setup(props: Parameters<typeof BookingForm>[0] = {}) {
   const store = createAppStore();
   const started = vi.fn();
+  const outcome = deferred<'created' | 'rolled-back' | 'error'>();
   const fakes = fakePorts();
 
   // The real trigger on the real (jsdom) document, with the real `input` schema of the flow.
@@ -37,7 +38,17 @@ function setup(props: Parameters<typeof BookingForm>[0] = {}) {
       './flows/booking/submit_booking.ts': {
         triggers: [{ type: 'dom', event: 'booking.submit', concurrency: 'drop' }],
         input,
-        default: [(data: unknown) => { started(data); return new Promise(() => undefined); }],
+        // Stays pending until the test ends it, the way the real flow ends:
+        //   created      announce the fact, then finish (showConfirmation → announceCreated)
+        //   rolled-back  finish without the fact (rollbackAndExplain returns $$.done)
+        //   error        reject
+        default: [async (data: unknown) => {
+          started(data);
+          const result = await outcome.promise;
+          if (result === 'error') throw new Error('flow failed');
+          if (result === 'created') document.dispatchEvent(new CustomEvent('flows:booking.created', { detail: { id: 'b9' }, cancelable: true }));
+          return { result };
+        }],
       },
     },
   });
@@ -62,6 +73,9 @@ function setup(props: Parameters<typeof BookingForm>[0] = {}) {
 
   return {
     store, started, seen, fakes, fill,
+    finish: outcome.resolve,
+    note: () => (screen.getByLabelText('Note') as HTMLTextAreaElement).value,
+    status: () => store.getState().flows.byEvent['booking.submit']?.status,
     form: view.container.querySelector('form')!,
     button: () => screen.getByRole('button') as HTMLButtonElement,
     off: () => document.removeEventListener('flows:booking.submit', listener),
@@ -105,6 +119,56 @@ describe('<BookingForm />', () => {
     // A second submit while pending is dropped by the trigger: the flow started once.
     fireEvent.submit(t.form);
     expect(t.started).toHaveBeenCalledTimes(1);
+    t.off();
+  });
+
+  it('keeps the note while the submit is running, and clears it when booking.created arrives', async () => {
+    const t = setup();
+    t.fill('2030-01-15', '2', 'window seat');
+
+    fireEvent.submit(t.form);
+    await waitFor(() => expect(t.button().disabled).toBe(true));
+    expect(t.note()).toBe('window seat');
+
+    t.finish('created');
+
+    await waitFor(() => expect(t.status()).toBe('done'));
+    await waitFor(() => expect(t.note()).toBe(''));
+    // Only the note is cleared: date and guests stay for the next booking.
+    expect((screen.getByLabelText('Date') as HTMLInputElement).value).toBe('2030-01-15');
+    expect(t.button().disabled).toBe(false);
+    t.off();
+  });
+
+  it.each(['rolled-back', 'error'] as const)('keeps the note when the submit fails (%s), so it can be sent again', async (failure) => {
+    const t = setup();
+    t.fill('2030-01-15', '2', 'window seat');
+
+    fireEvent.submit(t.form);
+    await waitFor(() => expect(t.button().disabled).toBe(true));
+    t.finish(failure);
+
+    await waitFor(() => expect(t.status()).toBe(failure === 'error' ? 'error' : 'done'));
+    await waitFor(() => expect(t.button().disabled).toBe(false));
+    expect(t.note()).toBe('window seat');
+
+    // A booking created by something else later on does not clear it either.
+    act(() => { document.dispatchEvent(new CustomEvent('flows:booking.created', { detail: { id: 'other' } })); });
+    expect(t.note()).toBe('window seat');
+
+    // Sending again carries the note.
+    fireEvent.submit(t.form);
+    expect(t.seen[t.seen.length - 1]!.detail).toEqual({ date: '2030-01-15', guests: 2, note: 'window seat' });
+    t.off();
+  });
+
+  it('ignores a booking.created that is not the answer to a submit of this form', () => {
+    const t = setup();
+    t.fill('2030-01-15', '2', 'draft note');
+
+    act(() => { document.dispatchEvent(new CustomEvent('flows:booking.created', { detail: { id: 'elsewhere' } })); });
+
+    expect(t.note()).toBe('draft note');
     t.off();
   });
 
