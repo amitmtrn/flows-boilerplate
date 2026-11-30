@@ -78,10 +78,10 @@ export function BookingForm({ initialDate = '', initialGuests = 2, minDate }: Bo
       />
 
       {status === 'invalid' ? (
-        <p role="alert" className="text-sm text-destructive">{t('booking.errors.invalid')}</p>
+        <p role="alert" className="text-sm text-norn-error-text">{t('booking.errors.invalid')}</p>
       ) : null}
       {status === 'error' ? (
-        <p role="alert" className="text-sm text-destructive">{error?.message ?? t('common.error')}</p>
+        <p role="alert" className="text-sm text-norn-error-text">{error?.message ?? t('common.error')}</p>
       ) : null}
 
       <div className="flex justify-end">

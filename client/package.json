@@ -29,7 +29,9 @@
     "test:watch": "vitest",
     "events": "tsx ../scripts/codegen/events.ts",
     "events:check": "tsx ../scripts/codegen/events.ts --check",
-    "size": "node scripts/size.mjs"
+    "size": "node scripts/size.mjs",
+    "tokens": "node scripts/tokens.mjs",
+    "tokens:check": "node scripts/tokens.mjs --check"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^8.0.1",

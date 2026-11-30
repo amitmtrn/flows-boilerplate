@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import { Button } from '@/components/atoms/button';
 import { LanguageToggle } from '@/components/molecules/LanguageToggle';
+import { ThemeToggle } from '@/components/molecules/ThemeToggle';
 import { useAuth } from '@/hooks/useAuth';
 import { cn } from '@/lib/utils';
 
@@ -33,6 +34,7 @@ export function AppHeader() {
 
         <div className="flex items-center gap-1">
           <LanguageToggle />
+          <ThemeToggle />
           {status === 'authenticated' ? (
             <>
               <span className="hidden text-sm text-muted-foreground sm:inline">

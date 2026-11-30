@@ -1,0 +1,149 @@
+/*
+ * GENERATED FILE - DO NOT EDIT.
+ * Source: client/src/tokens/tokens.json.
+ * Regenerate with `npm run tokens`; `npm run tokens:check` fails when this file is stale.
+ *
+ * Norn Thread colours are written as they are (`var(--gold)`). The shadcn variables are RGB
+ * channels of the colour named in the comment, for `rgb(var(--primary) / <alpha-value>)`.
+ */
+:root {
+  color-scheme: light;
+  --bg: #F4EFE4;
+  --panel: #FBF8F1;
+  --panel-2: #EEE6D6;
+  --line: #DCD2BF;
+  --text: #1E1B2E;
+  --dim: #625B76;
+  --gold: #A8721C;
+  --gold-text: #8A5C12;
+  --added: #4E8A3E;
+  --added-text: #3A6E2D;
+  --changed: #3D63A8;
+  --changed-text: #34589A;
+  --error: #C0442A;
+  --error-text: #A93A22;
+  --on-error: #FFFFFF;
+  --moved-text: #6B4A9E;
+  --gold-tint: rgba(168, 114, 28, 0.03);
+  --added-tint: rgba(78, 138, 62, 0.03);
+  --changed-tint: rgba(61, 99, 168, 0.09);
+  --error-tint: rgba(192, 68, 42, 0.09);
+  --focus: #8A5C12;
+  --halo: rgba(168, 114, 28, 0.30);
+  --shadow: rgba(30, 27, 46, 0.18);
+  --scrim: rgba(30, 27, 46, 0.45);
+  --background: 244 239 228; /* bg */
+  --foreground: 30 27 46; /* text */
+  --card: 251 248 241; /* panel */
+  --card-foreground: 30 27 46; /* text */
+  --popover: 251 248 241; /* panel */
+  --popover-foreground: 30 27 46; /* text */
+  --primary: 30 27 46; /* text */
+  --primary-foreground: 244 239 228; /* bg */
+  --secondary: 238 230 214; /* panel-2 */
+  --secondary-foreground: 30 27 46; /* text */
+  --muted: 238 230 214; /* panel-2 */
+  --muted-foreground: 98 91 118; /* dim */
+  --accent: 238 230 214; /* panel-2 */
+  --accent-foreground: 30 27 46; /* text */
+  --destructive: 192 68 42; /* error */
+  --destructive-foreground: 255 255 255; /* on-error */
+  --border: 220 210 191; /* line */
+  --input: 220 210 191; /* line */
+  --ring: 138 92 18; /* focus */
+  --radius: 0.5rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0E0F1C;
+    --panel: #15162A;
+    --panel-2: #1C1E37;
+    --line: #2B2D4A;
+    --text: #EFE8D8;
+    --dim: #9C97B0;
+    --gold: #E2B04A;
+    --gold-text: #E2B04A;
+    --added: #8DBF7A;
+    --added-text: #8DBF7A;
+    --changed: #86A8E7;
+    --changed-text: #86A8E7;
+    --error: #E2603F;
+    --error-text: #EE7A5C;
+    --on-error: #1A0B0B;
+    --moved-text: #B79AD6;
+    --gold-tint: rgba(226, 176, 74, 0.10);
+    --added-tint: rgba(141, 191, 122, 0.09);
+    --changed-tint: rgba(134, 168, 231, 0.14);
+    --error-tint: rgba(226, 96, 63, 0.16);
+    --focus: #E2B04A;
+    --halo: rgba(226, 176, 74, 0.35);
+    --shadow: rgba(0, 0, 0, 0.45);
+    --scrim: rgba(5, 6, 14, 0.65);
+    --background: 14 15 28; /* bg */
+    --foreground: 239 232 216; /* text */
+    --card: 21 22 42; /* panel */
+    --card-foreground: 239 232 216; /* text */
+    --popover: 21 22 42; /* panel */
+    --popover-foreground: 239 232 216; /* text */
+    --primary: 239 232 216; /* text */
+    --primary-foreground: 14 15 28; /* bg */
+    --secondary: 28 30 55; /* panel-2 */
+    --secondary-foreground: 239 232 216; /* text */
+    --muted: 28 30 55; /* panel-2 */
+    --muted-foreground: 156 151 176; /* dim */
+    --accent: 28 30 55; /* panel-2 */
+    --accent-foreground: 239 232 216; /* text */
+    --destructive: 226 96 63; /* error */
+    --destructive-foreground: 26 11 11; /* on-error */
+    --border: 43 45 74; /* line */
+    --input: 43 45 74; /* line */
+    --ring: 226 176 74; /* focus */
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0E0F1C;
+  --panel: #15162A;
+  --panel-2: #1C1E37;
+  --line: #2B2D4A;
+  --text: #EFE8D8;
+  --dim: #9C97B0;
+  --gold: #E2B04A;
+  --gold-text: #E2B04A;
+  --added: #8DBF7A;
+  --added-text: #8DBF7A;
+  --changed: #86A8E7;
+  --changed-text: #86A8E7;
+  --error: #E2603F;
+  --error-text: #EE7A5C;
+  --on-error: #1A0B0B;
+  --moved-text: #B79AD6;
+  --gold-tint: rgba(226, 176, 74, 0.10);
+  --added-tint: rgba(141, 191, 122, 0.09);
+  --changed-tint: rgba(134, 168, 231, 0.14);
+  --error-tint: rgba(226, 96, 63, 0.16);
+  --focus: #E2B04A;
+  --halo: rgba(226, 176, 74, 0.35);
+  --shadow: rgba(0, 0, 0, 0.45);
+  --scrim: rgba(5, 6, 14, 0.65);
+  --background: 14 15 28; /* bg */
+  --foreground: 239 232 216; /* text */
+  --card: 21 22 42; /* panel */
+  --card-foreground: 239 232 216; /* text */
+  --popover: 21 22 42; /* panel */
+  --popover-foreground: 239 232 216; /* text */
+  --primary: 239 232 216; /* text */
+  --primary-foreground: 14 15 28; /* bg */
+  --secondary: 28 30 55; /* panel-2 */
+  --secondary-foreground: 239 232 216; /* text */
+  --muted: 28 30 55; /* panel-2 */
+  --muted-foreground: 156 151 176; /* dim */
+  --accent: 28 30 55; /* panel-2 */
+  --accent-foreground: 239 232 216; /* text */
+  --destructive: 226 96 63; /* error */
+  --destructive-foreground: 26 11 11; /* on-error */
+  --border: 43 45 74; /* line */
+  --input: 43 45 74; /* line */
+  --ring: 226 176 74; /* focus */
+}

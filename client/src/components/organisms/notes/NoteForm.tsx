@@ -52,7 +52,7 @@ export function NoteForm({ note, isSubmitting, onSubmit, onCancel }: NoteFormPro
         <Label htmlFor="title">{t('notes.titleLabel')}</Label>
         <Input id="title" placeholder={t('notes.titlePlaceholder')} {...form.register('title')} />
         {form.formState.errors.title ? (
-          <p className="text-sm text-destructive">{t('notes.titleLabel')}</p>
+          <p className="text-sm text-norn-error-text">{t('notes.titleLabel')}</p>
         ) : null}
       </div>
 

@@ -1,8 +1,13 @@
 import type { Config } from 'tailwindcss';
 import animate from 'tailwindcss-animate';
+import { tokenColors, tokenRadius } from './src/tokens/tailwind.gen';
 
 export default {
-  darkMode: ['class'],
+  // Same mechanism as tokens.gen.css: the system setting unless `data-theme="light"`, or `data-theme="dark"`.
+  darkMode: ['variant', [
+    '@media (prefers-color-scheme: dark) { &:not([data-theme="light"] *) }',
+    '&:is([data-theme="dark"] *)',
+  ]],
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   prefix: '',
   theme: {
@@ -12,46 +17,9 @@ export default {
       screens: { '2xl': '1400px' },
     },
     extend: {
-      colors: {
-        border: 'hsl(var(--border))',
-        input: 'hsl(var(--input))',
-        ring: 'hsl(var(--ring))',
-        background: 'hsl(var(--background))',
-        foreground: 'hsl(var(--foreground))',
-        primary: {
-          DEFAULT: 'hsl(var(--primary))',
-          foreground: 'hsl(var(--primary-foreground))',
-        },
-        secondary: {
-          DEFAULT: 'hsl(var(--secondary))',
-          foreground: 'hsl(var(--secondary-foreground))',
-        },
-        destructive: {
-          DEFAULT: 'hsl(var(--destructive))',
-          foreground: 'hsl(var(--destructive-foreground))',
-        },
-        muted: {
-          DEFAULT: 'hsl(var(--muted))',
-          foreground: 'hsl(var(--muted-foreground))',
-        },
-        accent: {
-          DEFAULT: 'hsl(var(--accent))',
-          foreground: 'hsl(var(--accent-foreground))',
-        },
-        popover: {
-          DEFAULT: 'hsl(var(--popover))',
-          foreground: 'hsl(var(--popover-foreground))',
-        },
-        card: {
-          DEFAULT: 'hsl(var(--card))',
-          foreground: 'hsl(var(--card-foreground))',
-        },
-      },
-      borderRadius: {
-        lg: 'var(--radius)',
-        md: 'calc(var(--radius) - 2px)',
-        sm: 'calc(var(--radius) - 4px)',
-      },
+      // Generated from src/tokens/tokens.json (`npm run tokens`): never add a colour by hand.
+      colors: tokenColors,
+      borderRadius: tokenRadius,
       keyframes: {
         'accordion-down': {
           from: { height: '0' },

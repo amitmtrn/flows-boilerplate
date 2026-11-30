@@ -25,6 +25,8 @@
     "contracts:check": "npm --prefix server run contracts:check",
     "events": "npm --prefix client run events",
     "events:check": "npm --prefix client run events:check",
-    "size": "npm --prefix client run size"
+    "size": "npm --prefix client run size",
+    "tokens": "npm --prefix client run tokens",
+    "tokens:check": "npm --prefix client run tokens:check"
   }
 }

@@ -79,6 +79,8 @@
     "retry": "Retry",
     "back": "Back",
     "language": "Language",
+    "themeDark": "Switch to dark theme",
+    "themeLight": "Switch to light theme",
     "error": "Something went wrong"
   }
 }
