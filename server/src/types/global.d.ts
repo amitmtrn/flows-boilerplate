@@ -14,5 +14,9 @@ declare namespace NodeJS {
 
         RUN_ARCHIVE_SWEEP?: string;
         ARCHIVE_SWEEP_INTERVAL_MS?: string;
+
+        SSE_HEARTBEAT_MS?: string;
+        CONFIRM_JOB_STEPS?: string;
+        CONFIRM_JOB_STEP_MS?: string;
     }
 }
