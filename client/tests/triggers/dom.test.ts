@@ -36,7 +36,7 @@ describe('route scoping', () => {
     await flush();
     expect(fakes.mocks.server.call).not.toHaveBeenCalled();
 
-    const release = t.runtime.scope('booking/');
+    const release = t.runtime.trigger.scope('booking/');
     expect(t.emit('booking.confirm', { id: '' })).toBe(true); // handled (and rejected as invalid)
     release();
     expect(t.emit('booking.confirm', { id: '' })).toBe(false);

@@ -8,10 +8,11 @@ interface FlowScopeProps {
 }
 
 /**
- * Route scoping for UI flows. A page wraps its content in `<FlowScope prefix="booking/">`:
- * on mount the dom triggers of `booking/*` are attached, on unmount they are removed and their
- * running flows are aborted (status `cancelled`, not an error). StrictMode's
- * mount → unmount → mount is safe: scopes are counted, and attaching again is cheap.
+ * Route scoping for UI flows: a thin wrapper over dom-trigger's `trigger.scope(prefix)`. A page
+ * wraps its content in `<FlowScope prefix="booking/">`: on mount the dom triggers of `booking/*`
+ * are attached, on unmount they are removed and their running flows are aborted (status
+ * `cancelled`, not an error). StrictMode's mount → unmount → mount is safe: scopes are
+ * reference-counted and the release is idempotent.
  */
 export function FlowScope({ prefix, children }: FlowScopeProps) {
   useEffect(() => scopeFlows(prefix), [prefix]);

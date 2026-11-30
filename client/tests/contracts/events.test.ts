@@ -93,8 +93,11 @@ describe('events codegen', () => {
     const text = generateEvents(flowModules);
     expect(generateEvents(flowModules)).toBe(text);
     expect(text.startsWith('// GENERATED FILE - DO NOT EDIT.')).toBe(true);
-    expect(text).toContain('export type UiEvents = {');
-    expect(text).toContain("'flows:booking.submit': CustomEvent<UiEvents['booking.submit']>;");
+    expect(text).toContain('export interface UiEvents {');
+    expect(text).toContain('interface DocumentEventMap extends DomEventMap<UiEvents> {}');
+    // The augmentation is real: `flows:booking.submit` is a typed document event.
+    const typed: DocumentEventMap['flows:booking.submit']['detail']['guests'] = 2;
+    expect(typed).toBe(2);
   });
 
   it('a new trigger makes the file on disk stale', () => {
