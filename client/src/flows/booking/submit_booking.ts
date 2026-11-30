@@ -12,8 +12,9 @@
  * ║    • assignIdempotencyKey   one key for every attempt of this run        ║
  * ║    • showPending            optimistic row in the store                  ║
  * ║    • createBookingOnServer  server flow booking/create_booking           ║
- * ║                             timeout 8 s per attempt, 1 retry if          ║
- * ║                             transient; on any error but an abort:        ║
+ * ║                             timeout 8 s per attempt, up to 3 attempts    ║
+ * ║                             if transient (backoff 1 s, then 2 s);        ║
+ * ║                             on any error but an abort:                   ║
  * ║                             rollbackAndExplain (undo the row, refresh    ║
  * ║                             the list, explain), which ends the flow      ║
  * ║    • showConfirmation       temp row → real booking, toast, invalidate   ║
@@ -54,10 +55,18 @@ export default [
   withFallback(
     // `idempotent: 'via-key'`: repeating the request is safe because every attempt carries the
     // Idempotency-Key assigned above, and the server replays the stored result for it.
+    //
+    // Three attempts, not two: when attempt 1 times out here while the server is still writing,
+    // attempt 2 gets 409 EIDEMPOTENCY_IN_PROGRESS (transient). The growing, jitter-free backoff
+    // (1 s, then 2 s) gives the server time to finish, so attempt 3 gets the replay of the stored
+    // 201 instead of the flow rolling back a booking that exists.
     withRetry(withTimeout(createBookingOnServer as Action, { ms: 8000 }), {
-      maxAttempts: 2,
+      maxAttempts: 3,
       idempotent: 'via-key',
-      backoffMs: 300,
+      backoffMs: 1000,
+      factor: 2,
+      maxBackoffMs: 4000,
+      jitter: false,
       retryOn: isTransient,
     }),
     rollbackAndExplain as Action,

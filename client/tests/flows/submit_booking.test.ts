@@ -33,7 +33,7 @@ describe('booking/submit_booking: shape', () => {
     const step = submitBooking[3] as Action;
     const retry = getHoaMeta(step)!.inner[0];
     expect(getHoaMeta(step)?.wrapper).toBe('withFallback');
-    expect(getHoaMeta(retry)).toMatchObject({ wrapper: 'withRetry', options: { maxAttempts: 2, idempotent: 'via-key' } });
+    expect(getHoaMeta(retry)).toMatchObject({ wrapper: 'withRetry', options: { maxAttempts: 3, idempotent: 'via-key', backoffMs: 1000, factor: 2, jitter: false } });
     expect(getHoaMeta(getHoaMeta(retry)!.inner[0])).toMatchObject({ wrapper: 'withTimeout', options: { ms: 8000 } });
     expect(innermostAction(step)).toBe(createBookingOnServer);
     expect(submitBooking.map((a) => innermostAction(a as Action).name)).toEqual([
@@ -115,14 +115,15 @@ describe('booking/submit_booking: failure', () => {
     expect(t.state().bookingUi.pending).toEqual([]);
   });
 
-  it('gives up after two transient failures and rolls back', async () => {
+  it('gives up after three transient failures and rolls back', async () => {
     const t = setup();
     t.mocks.server.call.mockRejectedValue(transient());
 
     t.emit('booking.submit', DETAIL);
     await flush();
 
-    expect(t.mocks.server.call).toHaveBeenCalledTimes(2);
+    expect(t.mocks.server.call).toHaveBeenCalledTimes(3);
+    expect(t.mocks.clock.sleep.mock.calls.map(([ms]) => ms)).toEqual([1000, 2000]); // growing backoff, no jitter
     expect(t.mocks.toast.show.mock.calls).toEqual([['booking.createFailed', 'error']]);
     expect(t.state().bookingUi.pending).toEqual([]);
   });
@@ -147,6 +148,50 @@ describe('booking/submit_booking: failure', () => {
     expect(t.mocks.server.call).toHaveBeenCalledTimes(2);
     expect(t.names('booking.submit')).toEqual(['running', 'done']);
     expect(t.mocks.dom.emit).toHaveBeenCalledWith('booking.created', { id: 'b9' });
+  });
+});
+
+describe('booking/submit_booking: the server finishes a write the client timed out on', () => {
+  it('timeout, then 409 in progress, then the 201 replay: confirms with one key, no rollback', async () => {
+    vi.useFakeTimers();
+    const t = setup();
+    const inProgress = new ServerFlowError({ status: 409, code: 'EIDEMPOTENCY_IN_PROGRESS', message: 'still in progress', retriable: true });
+    t.mocks.server.call
+      .mockImplementationOnce(() => new Promise(() => undefined))   // attempt 1: the server is slow, the client gives up at 8 s
+      .mockRejectedValueOnce(inProgress)                             // attempt 2: the first request still holds the key
+      .mockResolvedValueOnce(booking({ _id: 'b9' }));                // attempt 3: the stored 201 is replayed
+
+    t.emit('booking.submit', DETAIL);
+    await vi.advanceTimersByTimeAsync(8000);
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(t.mocks.server.call).toHaveBeenCalledTimes(3);
+    expect(t.mocks.server.call.mock.calls.map(([, o]) => o.idempotencyKey)).toEqual(['id-2', 'id-2', 'id-2']);
+    expect(t.mocks.clock.sleep.mock.calls.map(([ms]) => ms)).toEqual([1000, 2000]);
+
+    // The success steps ran: showConfirmation + announceCreated.
+    expect(t.cached<Booking[]>(queryKeys.bookings.list())!.map((b) => b._id)).toEqual(['b9']);
+    expect(t.state().bookingUi.pending).toEqual([]);
+    expect(t.mocks.dom.emit).toHaveBeenCalledWith('booking.created', { id: 'b9' });
+    // No rollback: one toast, the success one, and nothing reported.
+    expect(t.mocks.toast.show.mock.calls).toEqual([['booking.created', 'success']]);
+    expect(t.mocks.monitor.captureError).not.toHaveBeenCalled();
+    expect(t.names('booking.submit')).toEqual(['running', 'done']);
+  });
+
+  it('an abort during the backoff is still not retried', async () => {
+    const t = setup();
+    t.mocks.server.call.mockRejectedValue(transient());
+    t.mocks.clock.sleep.mockImplementationOnce(() => new Promise(() => undefined)); // parked in the backoff
+
+    t.emit('booking.submit', DETAIL);
+    await flush();
+    t.release();
+    await flush();
+
+    expect(t.mocks.server.call).toHaveBeenCalledTimes(1);
+    expect(t.names('booking.submit')).toEqual(['running', 'cancelled']);
+    expect(t.mocks.toast.show).not.toHaveBeenCalled();
   });
 });
 
