@@ -13,7 +13,9 @@
     "start": "NODE_NO_WARNINGS=1 node -r dotenv/config dist/index.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "jest",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "contracts": "node ../scripts/run-in-server.mjs codegen/contracts.ts",
+    "contracts:check": "node ../scripts/run-in-server.mjs codegen/contracts.ts --check"
   },
   "dependencies": {
     "@codeinkit/flows": "4.0.0-alpha.1",
