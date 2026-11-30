@@ -85,6 +85,37 @@ describe('in-memory jobs port', () => {
         expect(good).toHaveBeenCalledTimes(1);
     });
 
+    it('findActive returns the newest queued or running job of that type, account and payload match', async () => {
+        const { jobs } = build();
+        const first = await jobs.create({ type: 'booking.confirm', accountId: 'acc', payload: { bookingId: 'b1', extra: 1 } });
+        await jobs.create({ type: 'booking.confirm', accountId: 'acc', payload: { bookingId: 'b2' } });
+        await jobs.create({ type: 'booking.confirm', accountId: 'other', payload: { bookingId: 'b1' } });
+        await jobs.create({ type: 'other.type', accountId: 'acc', payload: { bookingId: 'b1' } });
+
+        expect((await jobs.findActive('booking.confirm', 'acc', { bookingId: 'b1' }))!.id).toBe(first.id);
+        await jobs.update(first.id, { status: 'running', progress: 10 });
+        expect((await jobs.findActive('booking.confirm', 'acc', { bookingId: 'b1' }))!.id).toBe(first.id);
+
+        // Without a match: the newest active job of the type and account.
+        expect((await jobs.findActive('booking.confirm', 'acc'))!.payload).toEqual({ bookingId: 'b2' });
+        expect(await jobs.findActive('booking.confirm', 'acc', { bookingId: 'nope' })).toBeNull();
+        expect(await jobs.findActive('booking.confirm', 'nobody', { bookingId: 'b1' })).toBeNull();
+    });
+
+    it('findActive ignores jobs that ended (done or failed), and hands out a copy', async () => {
+        const { jobs } = build();
+        const done = await jobs.create({ type: 't', accountId: 'acc', payload: { k: 1 } });
+        const failed = await jobs.create({ type: 't', accountId: 'acc', payload: { k: 1 } });
+        await jobs.update(done.id, { status: 'done' });
+        await jobs.update(failed.id, { status: 'failed', error: 'x' });
+        expect(await jobs.findActive('t', 'acc', { k: 1 })).toBeNull();
+
+        const live = await jobs.create({ type: 't', accountId: 'acc', payload: { k: 1 } });
+        const found = (await jobs.findActive('t', 'acc', { k: 1 }))!;
+        found.status = 'done';
+        expect((await jobs.findActive('t', 'acc', { k: 1 }))!.id).toBe(live.id);
+    });
+
     it('subscribing to an unknown job is a no-op', () => {
         const { jobs } = build();
         expect(() => jobs.subscribe('missing', jest.fn())()).not.toThrow();

@@ -16,7 +16,8 @@
  * ║    • getUser               find-or-create → unsafe.state.account         ║
  * ║    • validateConfirmInput  params → data.input via the `input` schema    ║
  * ║    • loadOwnedBooking      ownership-scoped lookup (404 when not owned)  ║
- * ║    • queueConfirmJob       create the job through the jobs port          ║
+ * ║    • queueConfirmJob       reuse the booking's active job, else create   ║
+ * ║                            one (a 2nd confirm never queues a 2nd job)    ║
  * ║    • formatAccepted        202, shaped by the `output` schema            ║
  * ║                                                                          ║
  * ║  STATE (unsafe.state):                                                   ║
@@ -48,6 +49,8 @@ export default [
     formatAccepted,
 ];
 
+const CONFIRM_JOB = 'booking.confirm';
+
 function validateConfirmInput(data: { params?: Record<string, string> }) {
     return { ...data, input: parseInput(input, data.params) };
 }
@@ -68,12 +71,14 @@ async function loadOwnedBooking(data: { input: { id: string } }, unsafe: Pick<Un
     return { ...data, bookingId: booking._id.toString() };
 }
 
+/**
+ * A confirm for a booking that is already being confirmed (a second tab, a reload, a double
+ * request) answers with the job that is doing it: the client then watches the same job.
+ */
 async function queueConfirmJob(data: { bookingId: string; account: { _id: string } }, unsafe: Pick<Unsafe, 'jobs'>) {
-    const job = await unsafe.jobs.create({
-        type: 'booking.confirm',
-        accountId: data.account._id,
-        payload: { bookingId: data.bookingId },
-    });
+    const payload = { bookingId: data.bookingId };
+    const job = await unsafe.jobs.findActive(CONFIRM_JOB, data.account._id, payload)
+        ?? await unsafe.jobs.create({ type: CONFIRM_JOB, accountId: data.account._id, payload });
 
     return { ...data, jobId: job.id };
 }

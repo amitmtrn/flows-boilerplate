@@ -51,6 +51,12 @@ export interface JobsPort {
     update(id: string, patch: JobPatch): Promise<Job | null>;
     get(id: string): Promise<Job | null>;
     /**
+     * The newest job of this type and account that has not ended (queued or running) and whose
+     * payload contains every key of `match` with an equal value; null when there is none.
+     * Lets a flow hand out the job that is already doing the work instead of queuing a second one.
+     */
+    findActive(type: string, accountId: string, match?: Record<string, unknown>): Promise<Job | null>;
+    /**
      * Calls `listener` for every event with an id above `afterEventId` (default 0): first the
      * ones already in the log, synchronously and in order, then the live ones. Returns the unsubscribe.
      */

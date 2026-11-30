@@ -60,6 +60,45 @@ describe('booking/confirm_booking', () => {
         expect(job).toMatchObject({ type: 'booking.confirm', accountId: ACCOUNT_ID, status: 'queued', payload: { bookingId: BOOKING_ID } });
     });
 
+    it('a second confirm while the job is queued or running returns the same jobId and queues nothing', async () => {
+        const { confirm, ports } = build();
+
+        const first = await confirm(BOOKING_ID);
+        const whileQueued = await confirm(BOOKING_ID);
+        await ports.jobs.update(first.response.result.jobId, { status: 'running', progress: 40 });
+        const whileRunning = await confirm(BOOKING_ID);
+
+        expect(whileQueued.status).toBe(202);
+        expect(whileQueued.response.result.jobId).toBe(first.response.result.jobId);
+        expect(whileRunning.response.result.jobId).toBe(first.response.result.jobId);
+        expect(ports.jobs.create).toHaveBeenCalledTimes(1);
+        expect(ports.jobs.findActive).toHaveBeenCalledWith('booking.confirm', ACCOUNT_ID, { bookingId: BOOKING_ID });
+    });
+
+    it('does not reuse the job of another booking or of another account', async () => {
+        const { confirm, ports, Booking } = build();
+        const OTHER = 'c'.repeat(24);
+        await ports.jobs.create({ type: 'booking.confirm', accountId: 'f'.repeat(24), payload: { bookingId: BOOKING_ID } });
+
+        const mine = await confirm(BOOKING_ID);
+        Booking.findOne.mockResolvedValueOnce(fakeBookingDoc({ _id: oid(OTHER) }));
+        const other = await confirm(OTHER);
+
+        const ids = [mine.response.result.jobId, other.response.result.jobId];
+        expect(new Set(ids).size).toBe(2);
+        expect((await ports.jobs.get(ids[0]))!.accountId).toBe(ACCOUNT_ID);
+        expect(ports.jobs.create).toHaveBeenCalledTimes(3);
+    });
+
+    it('queues a fresh job after the previous one failed', async () => {
+        const { confirm, ports } = build();
+        const first = await confirm(BOOKING_ID);
+        await ports.jobs.update(first.response.result.jobId, { status: 'failed', error: 'the job failed' });
+
+        const second = await confirm(BOOKING_ID);
+        expect(second.response.result.jobId).not.toBe(first.response.result.jobId);
+    });
+
     it('answers 404 for a booking of another account, 409 when already confirmed, 400 for a bad id, 401 without a token', async () => {
         const { confirm, Booking, ports } = build();
         const { create } = ports.jobs;
@@ -93,6 +132,31 @@ describe('booking/run_confirm_job + the job worker trigger', () => {
             { _id: BOOKING_ID, accountId: ACCOUNT_ID }, { $set: { status: 'confirmed' } }, { new: true },
         );
         stop();
+    });
+
+    it('two confirms run ONE job; once it is done, a new confirm answers 409 already confirmed', async () => {
+        const { flows, ports, Booking, confirm } = build();
+        startJobWorker(flows, ports);
+        // Keep the job in its first work step until the second confirm has been answered.
+        let finishWork: () => void = () => undefined;
+        ports.clock.sleep.mockImplementationOnce(() => new Promise<undefined>((resolve) => { finishWork = () => resolve(undefined); }));
+
+        const a = await confirm(BOOKING_ID);
+        await flush();
+        expect((await ports.jobs.get(a.response.result.jobId))!.status).toBe('running');
+        const b = await confirm(BOOKING_ID);
+        expect(b.response.result.jobId).toBe(a.response.result.jobId);
+
+        finishWork();
+        await flush();
+
+        expect((await ports.jobs.get(a.response.result.jobId))!.status).toBe('done');
+        expect(Booking.findOneAndUpdate).toHaveBeenCalledTimes(1);
+
+        // The job set the booking to confirmed: the model now returns it that way.
+        Booking.findOne.mockResolvedValue(fakeBookingDoc({ status: 'confirmed' }));
+        await expect(confirm(BOOKING_ID)).rejects.toMatchObject({ status: 409, description: 'booking is already confirmed' });
+        expect(ports.jobs.create).toHaveBeenCalledTimes(1);
     });
 
     it('marks the job failed, without leaking the error, when the flow throws', async () => {

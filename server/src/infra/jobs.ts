@@ -7,6 +7,12 @@
  *     never saw the job. A multi-instance deployment needs a shared store behind this same port:
  *     job documents in Mongo (or Redis) for create/update/get, and a change stream or Redis
  *     pub/sub for subscribe/onQueued. Nothing else has to change: actions only see the port.
+ *
+ * `findActive(type, accountId, match)` is how a flow avoids duplicate work: it returns the job
+ * that is still queued or running for the same thing (payload keys compared with `match`), so
+ * a second "confirm" answers with the first job's id. Here it is a scan of the map. A shared
+ * store should back it with an index on { type, accountId, status } and, to close the window
+ * between "find" and "create" across instances, a unique partial index on the active job.
  */
 import type { Job, JobEvent, JobPatch, JobsPort } from '@type/job';
 
@@ -67,6 +73,16 @@ export function createMemoryJobs(deps: { now: () => number; uuid: () => string }
         async get(id) {
             const job = jobs.get(id);
             return job ? snapshot(job) : null;
+        },
+
+        async findActive(type, accountId, match = {}) {
+            const active = [...jobs.values()].filter((job) => job.type === type
+                && job.accountId === accountId
+                && !isTerminal(job.status)
+                && Object.entries(match).every(([key, value]) => job.payload[key] === value));
+            // A Map keeps insertion order, so the last one is the newest.
+            const newest = active[active.length - 1];
+            return newest ? snapshot(newest) : null;
         },
 
         subscribe(id, listener, options = {}) {
