@@ -102,7 +102,8 @@ Model: `createNote` in `src/flows/note/create_note.ts`.
    the error's `message`.
 4. With a retry around it: `withRetry(withIdempotency(…), { maxAttempts: 3, idempotent: 'via-key', retryOn })`.
 5. The FLOW MAP bullet is the inner action name (`createNote`).
-6. Test with fakes: `tests/flows/create_note.test.ts` (replay, 422, 409, no key, failed write).
+6. Test with fakes: `tests/flows/create_note.test.ts` (replay, 422, 409, no key, a failed write
+   that releases the key, a result that could not be stored, keys of two accounts).
 
 ## Add a reusable action
 
@@ -118,6 +119,8 @@ the time or a random value, take it as a parameter and let the action pass `unsa
 `unsafe.ids.uuid()`.
 
 ## Add a port (a new dependency, for example a mailer)
+
+An example: this starter has no `mail` port and no `src/infra/mail.ts`.
 
 1. Add it to `Ports` in `src/infra/unsafe.ts` with a narrow, typed surface:
    `readonly mail: { readonly send: (to: string, subject: string, body: string) => Promise<void> }`.
@@ -156,12 +159,17 @@ withFallback(fetchLive as Action, fetchCached as Action),
 withGuard((data: any) => data.amount > 0, chargeCard as Action),
 ```
 
+These four lines are an illustration (`fetchRate`, `fetchLive`, `fetchCached` and `chargeCard` do
+not exist in this repo); the real uses are in `src/flows/note/create_note.ts`.
+
 Only inside a flow array. `idempotent: true` is a promise that repeating the step is safe: only for
 reads. For a write behind an idempotency key use `idempotent: 'via-key'` with `withIdempotency`
 inside (see "Make a write idempotent"). The FLOW MAP bullet uses the innermost action name. See
 section 6 of ARCHITECTURE.md for the ordering rules.
 
 ## Add an interval trigger
+
+Model: `src/triggers/interval.ts` (`startArchiveSweep`).
 
 1. Create `src/triggers/<name>.ts` exporting `start<Name>(flows, ports)`. Read settings through
    `ports.config`, log through `ports.log`.
@@ -183,7 +191,8 @@ const unsafe = { models: { Note: { findOne: jest.fn().mockResolvedValue(null), b
 await expect(loadOwnedNote({ params: { id: 'n1' } }, unsafe)).rejects.toMatchObject({ status: 404 });
 ```
 
-Tests under `tests/actions/` pass plain fakes for the ports an action declares. Flow-level tests
+Tests under `tests/actions/` pass plain fakes for the ports an action declares.
+`tests/infra/` builds the real ports and the real Mongoose models without a connection. Flow-level tests
 (`tests/boot/flows-v4.test.ts`, `tests/flows/*.test.ts`) build `new Flows({ ports })` with fake
 ports (`tests/support/fakes.ts`) and execute the real flow arrays. `tests/boot/http.test.ts`
 runs them over real HTTP on loopback with `HttpTrigger`. Nothing here needs a database.

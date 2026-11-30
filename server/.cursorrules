@@ -73,8 +73,9 @@ array in order, threading the returned object into the next action.
 - **Reuse happens in flows, not between actions.** To share a step, put the same action in several
   flow arrays. To share a *sequence* (for example `getIP, verifyAuthToken, getUser`), repeat the
   steps in each flow: it stays visible and copy-safe. This starter has no shared-chain mechanism.
-- Never put `init` in a flow's path: the framework concatenates every flow whose name contains
-  `init` into one boot flow (this starter has none; models are built in `infra/`).
+- Never put `init` in a flow's path. `Flows.register` treats the name specially: once a flow named
+  `init` exists, every later flow whose name contains `init` is appended to it instead of being
+  registered under its own name. This starter has no `init` flow (models are built in `infra/`).
 
 ### 3.1 `input` and `output`: the contract
 
@@ -154,8 +155,8 @@ so it works in unit tests without a database. Current ports:
 | `models` | `Account`, `Note` (Mongoose models, compiled once in `infra/models/`) |
 | `idempotency` | The store `withIdempotency` reads: `claim`, `get`, `set`, `delete`. Mongo, TTL index (`infra/idempotency.ts`). Actions do not call it directly. |
 
-On an HTTP request `unsafe` also carries `req` and `res`, added by http-trigger. No flow in this
-starter uses them.
+On an HTTP request `unsafe` also carries `req` and `res`, added by http-trigger. `handleJson`
+(from http-trigger) reads the body from `req`; no action written in this starter touches either.
 
 Timers are a port too: a flow or action never calls `setTimeout` / `setInterval`; it waits with
 `unsafe.clock.sleep`.
@@ -205,7 +206,10 @@ Rules:
 - Always set `retryOn`, keep `maxAttempts` at 5 or less, and keep the worst case under ~30 s for an
   HTTP flow.
 - Order matters: `withRetry(withTimeout(x))` is one timeout per attempt; `withTimeout(withRetry(x))`
-  is one timeout for all attempts. `withTimeout` does not cancel the inner promise.
+  is one timeout for all attempts. On a timeout `withTimeout` aborts the `signal` it passed to the
+  inner action (third parameter, `ctx.signal`) and rejects with code `ETIMEOUT`. An action that does
+  not hand that signal on cannot be stopped: it keeps running and its late result is ignored. No
+  server action here takes the signal, so a timed-out step may still finish in the background.
 - Retry and fallback react to **thrown** errors only. An `HttpError(401)` thrown by a step is final
   unless your `retryOn` says otherwise.
 - The HOAs type `unsafe` as `unknown`, so a typed action needs an `as Action` cast (import
@@ -253,8 +257,10 @@ Mongoose document arrives without `.save()` and `ObjectId`s become strings. Put 
 ### 8.3 Boot order
 
 `bootPorts()` (connect Mongo, then `buildPorts()`) → `new Flows({ ports })` → hooks →
-`registerFolder(src/flows)` → `not-found` flow → triggers → `HttpTrigger`. In v4, `registerFolder`
-loads files in sorted order, one at a time.
+`registerFolder(src/flows)` → `not-found` flow → triggers → `HttpTrigger`. `registerFolder` walks
+the folder recursively and registers every file under its path without the extension
+(`note/create_note`). The files of a folder are loaded concurrently: never rely on the order in
+which flows are registered.
 
 ### 8.4 Routing
 
@@ -262,9 +268,11 @@ loads files in sorted order, one at a time.
   and puts `id` in `data.params`.
 - The initial `data` for an HTTP flow is `{ params, query, headers }`. **The body is not parsed**:
   add `handleJson` to the array to get `data.body`.
-- Any GET with no matching route falls back to `static/index.html` (SPA routing). Keep the
-  committed placeholder `static/index.html`, or those requests hang.
-- Non-GET requests with no match run the `not-found` flow registered in `index.ts`.
+- A GET or HEAD outside `/api` is answered from `static/` when a file matches, and falls back to
+  `static/index.html` otherwise (SPA routing). `static/index.html` is a committed placeholder; the
+  client build replaces it.
+- Every other request without a route (any method under `/api`, a non-GET elsewhere) runs the
+  `not-found` flow registered in `index.ts`: 404 `{ result: 'Not Found', success: false }`.
 
 ### 8.5 A terminal action returns the HTTP response
 
@@ -313,6 +321,8 @@ withIdempotencyResponse(
   order in the body does not matter.
 - **Same key, different input**: 422. **Same key while the first request is still running**: 409.
 - **The write throws**: the key is released, a retry with the same key runs the write again.
+- **The write succeeds but its result cannot be stored**: the key stays claimed, so a repeat
+  answers 409 until the record expires. It never writes a second time.
 - **The wrapped action returns only what may be stored**: `createNote` returns `{ note }`,
   not `{ ...data, note }`. Its result is kept for 24 h, so it must not carry the request headers
   (the bearer token).
@@ -342,6 +352,9 @@ holds the scope and the idempotency key. **Never send an idempotency error's `me
 
 ### 9.2 Request headers, CORS and `X-Flow-Trace`
 
+- **Authentication is the `Authorization: Bearer <firebase-id-token>` header, and nothing else.**
+  `verifyAuthToken` does not read a token from the query string (`?token=`): URLs end up in access
+  logs, proxies and browser history. A request without the header answers 401.
 - The CORS allowed headers (`index.ts`) are `Content-Type`, `Authorization`, `X-Requested-With`,
   `Accept`, `Origin`, `Locale`, `Idempotency-Key`, `X-Flow-Trace`.
   A new request header the browser client sends must be added there.

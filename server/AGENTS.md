@@ -65,7 +65,8 @@ If you changed a flow's `triggers`, `input` or `output`: run `npm run contracts`
     only on `new Flows({ ports })`; Flows v4 rejects a request scope that contains a port key.
 11. **Named function declarations only**, one responsibility per action, short (~40 lines max).
 12. **Routes are auto-prefixed with `/api/`.** Declare `path: 'notes'`. Add `handleJson` before
-    reading `data.body`. Add `verifyAuthToken` then `getUser` for authenticated flows.
+    reading `data.body`. Add `verifyAuthToken` then `getUser` for authenticated flows. The token is
+    read from the `Authorization: Bearer` header only: never accept one from the URL (`?token=`).
 13. **Ownership checks answer 404, not 403** (see `loadOwnedNote`).
 14. **Keep the FLOW MAP header true**: `ACTIONS:` equals the array, in order.
 15. **Do not add folders to `src/`** beyond `flows`, `actions`, `lib`, `infra`, `triggers`, `types`.
