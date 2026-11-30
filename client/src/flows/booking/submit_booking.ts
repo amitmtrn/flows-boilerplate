@@ -14,7 +14,8 @@
  * ║    • createBookingOnServer  server flow booking/create_booking           ║
  * ║                             timeout 8 s per attempt, 1 retry if          ║
  * ║                             transient; on any error but an abort:        ║
- * ║                             rollbackAndExplain, which ends the flow      ║
+ * ║                             rollbackAndExplain (undo the row, refresh    ║
+ * ║                             the list, explain), which ends the flow      ║
  * ║    • showConfirmation       temp row → real booking, toast, invalidate   ║
  * ║    • announceCreated        emit flows:booking.created                   ║
  * ║                                                                          ║

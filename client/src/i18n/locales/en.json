@@ -62,7 +62,7 @@
     "emptyDescription": "Pick a date to make your first booking.",
     "loadFailed": "Could not load bookings",
     "created": "Booking created",
-    "createFailed": "Could not create the booking. Nothing was saved.",
+    "createFailed": "Could not create the booking. Please try again.",
     "confirmed": "Booking confirmed",
     "confirmFailed": "Could not confirm the booking. Please try again.",
     "status": {

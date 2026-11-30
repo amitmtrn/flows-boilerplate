@@ -89,6 +89,7 @@ describe('rollbackAndExplain', () => {
 
     expect(state().bookingUi.pending.map((p) => p.tempId)).toEqual(['other']);
     expect(mocks.toast.show).toHaveBeenCalledWith('booking.createFailed', 'error');
+    expect(mocks.cache.invalidate).toHaveBeenCalledWith(['bookings']);
     expect(mocks.monitor.captureError).toHaveBeenCalledWith(expect.objectContaining({ message: 'boom' }), expect.objectContaining({ code: 'HTTP_500' }));
     expect(out).toMatchObject({ failed: 'HTTP_500', $$: { done: true } });
   });

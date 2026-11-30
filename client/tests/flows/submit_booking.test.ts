@@ -93,7 +93,8 @@ describe('booking/submit_booking: failure', () => {
       expect.objectContaining({ flow: 'booking/submit_booking', code: 'HTTP_400', runId: 'id-1' }),
     );
     expect(t.mocks.cache.set).not.toHaveBeenCalled();
-    expect(t.mocks.cache.invalidate).not.toHaveBeenCalled();
+    // The list is refreshed: after an ambiguous failure only the server knows what exists.
+    expect(t.mocks.cache.invalidate).toHaveBeenCalledWith(['bookings']);
     expect(t.mocks.dom.emit).not.toHaveBeenCalled();
     // The fallback handled it and ended the flow with $$.done: the run itself is `done`, not `error`.
     expect(t.names('booking.submit')).toEqual(['running', 'done']);
