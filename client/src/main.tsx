@@ -4,7 +4,7 @@ import './index.css';
 import './i18n/config';
 import { emitOnDocument } from '@/events/emitter';
 import { buildPorts } from '@/infra/ports';
-import { queryClient } from '@/lib/queryClient';
+import { queryClient } from '@/infra/queryClient';
 import { router } from '@/router';
 import { store } from '@/store';
 import { getRunTarget, startDomTrigger } from '@/triggers/dom';

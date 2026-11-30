@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/apiClient';
+import { api } from '@/infra/apiClient';
 import { queryKeys } from '@/lib/queryKeys';
 import type { ServerFlows } from '@/infra/contracts.gen';
 

@@ -2,8 +2,9 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import en from './locales/en.json';
 import he from './locales/he.json';
-import { RTL_LANGUAGES } from '@/lib/config';
-import { STORAGE_KEYS, readStorage } from '@/lib/storageKeys';
+import { readStorage, writeStorage } from '@/infra/appStorage';
+import { RTL_LANGUAGES, SUPPORTED_LANGUAGES } from '@/lib/config';
+import { STORAGE_KEYS } from '@/lib/storageKeys';
 
 i18n
   .use(initReactI18next)
@@ -12,7 +13,7 @@ i18n
       en: { translation: en },
       he: { translation: he },
     },
-    supportedLngs: ['en', 'he'],
+    supportedLngs: [...SUPPORTED_LANGUAGES],
     nonExplicitSupportedLngs: true,
     load: 'languageOnly',
     lng: readStorage(STORAGE_KEYS.appLanguage) ?? 'en',
@@ -36,5 +37,8 @@ function updateDocumentDirection(language: string) {
 
 i18n.on('languageChanged', updateDocumentDirection);
 updateDocumentDirection(i18n.language);
+
+// The choice is persisted HERE, so a component only calls `i18n.changeLanguage` (no storage in the UI layers).
+i18n.on('languageChanged', (language) => writeStorage(STORAGE_KEYS.appLanguage, language.split('-')[0]));
 
 export default i18n;

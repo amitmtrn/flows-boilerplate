@@ -2,11 +2,10 @@ import { useTranslation } from 'react-i18next';
 import { Languages } from 'lucide-react';
 import { Button } from '@/components/atoms/button';
 import { SUPPORTED_LANGUAGES } from '@/lib/config';
-import { STORAGE_KEYS, writeStorage } from '@/lib/storageKeys';
 
 /**
- * Molecule: holds only local UI concern (which language is active comes from i18n itself).
- * Persisting the choice is a storage write, not business logic — no store access needed.
+ * Molecule: which language is active comes from i18n itself, and switching is one call on it.
+ * Persisting the choice and flipping `dir` happen in `i18n/config.ts`, not here.
  */
 export function LanguageToggle() {
   const { i18n, t } = useTranslation();
@@ -17,7 +16,6 @@ export function LanguageToggle() {
   ];
 
   const handleToggle = () => {
-    writeStorage(STORAGE_KEYS.appLanguage, next);
     i18n.changeLanguage(next);
   };
 

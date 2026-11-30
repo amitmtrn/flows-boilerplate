@@ -7,9 +7,10 @@
  *   • unwrap the server's `{ result, success }` envelope
  *   • turn a non-2xx answer into an ApiError
  *
- * Nothing else in the app should call `fetch` against the API directly.
+ * Nothing else in the app should call `fetch` against the API directly. It lives in `infra/`
+ * (it does I/O): hooks in `src/hooks/` import it, components never do (UI-004).
  */
-import { authFetch, parseBody, type AuthFetchInit } from '@/infra/authFetch';
+import { authFetch, parseBody, type AuthFetchInit } from './authFetch';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public body?: unknown) {

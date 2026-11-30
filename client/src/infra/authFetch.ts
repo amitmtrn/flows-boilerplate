@@ -1,6 +1,6 @@
 /**
  * Authenticated `fetch` against the API: the ONE place a request to the server is built.
- * Shared by `lib/apiClient` (TanStack Query reads, the notes feature) and by the server port
+ * Shared by `infra/apiClient` (TanStack Query reads, the notes feature) and by the server port
  * (`unsafe.server`, UI flows), so the auth rules exist once:
  *
  *   • attach a fresh Firebase ID token
@@ -9,8 +9,9 @@
  */
 import { auth } from '@/config/firebase';
 import type { User } from 'firebase/auth';
-import { getApiBaseUrl, isMobile } from '@/lib/config';
-import { STORAGE_KEYS, readStorage } from '@/lib/storageKeys';
+import { STORAGE_KEYS } from '@/lib/storageKeys';
+import { readStorage } from './appStorage';
+import { getApiBaseUrl, isMobile } from './env';
 
 export interface AuthFetchInit {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

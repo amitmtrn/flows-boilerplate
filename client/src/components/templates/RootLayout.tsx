@@ -1,6 +1,6 @@
 import { Outlet } from 'react-router-dom';
 import { Toaster } from '@/components/atoms/sonner';
-import { AppInitializer } from '@/components/organisms/AppInitializer';
+import { AppInitializer } from '@/providers/AppInitializer';
 import { AuthProvider } from '@/providers/AuthProvider';
 
 /**

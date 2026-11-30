@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, isFirebaseConfigured, signInWithGoogle, signOut } from '@/config/firebase';
 import { AuthContext, type AuthContextValue } from '@/contexts/authContext';
-import { api } from '@/lib/apiClient';
-import { queryClient } from '@/lib/queryClient';
-import { clearAppStorage } from '@/lib/storageKeys';
+import { api } from '@/infra/apiClient';
+import { queryClient } from '@/infra/queryClient';
+import { clearAppStorage } from '@/infra/appStorage';
 import { useAppDispatch } from '@/store/hooks';
 import { resetApp } from '@/store';
 import { setAnonymous, setAuthenticated } from '@/store/slices/accountSlice';

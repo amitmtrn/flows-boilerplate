@@ -1,8 +1,9 @@
 import { useEffect, type ReactNode } from 'react';
-import { isMobile } from '@/lib/config';
+import { isMobile } from '@/infra/env';
 
 /**
- * Organism: one-time native/platform setup.
+ * Provider: one-time native/platform setup. It renders nothing and reads the environment, so it
+ * lives next to AuthProvider, not in the component layers.
  *
  * Capacitor plugins are imported dynamically so a plain web build never pulls the native shims
  * into its bundle, and every call is individually guarded — a missing plugin must degrade, not

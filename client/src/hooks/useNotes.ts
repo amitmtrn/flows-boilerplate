@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, apiRequestPaged, type Pagination } from '@/lib/apiClient';
+import { api, apiRequestPaged, type Pagination } from '@/infra/apiClient';
 import { queryKeys } from '@/lib/queryKeys';
 import type { CreateNoteInput, Note, UpdateNoteInput } from '@/types/note';
 
