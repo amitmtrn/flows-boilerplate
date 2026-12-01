@@ -240,9 +240,17 @@ sneaking around the test.
 ### 8.1 Ports and HttpTrigger: pass `{}`
 
 `@codeinkit/http-trigger` runs every request as
-`flows.execute(name, data, { ...unsafe, req, res })`. Flows v4 builds the action's `unsafe` as
-`{ ...scope, ...ports, state }` and **rejects** the execution with
+`flows.execute(name, data, { ...unsafe, req, res }, { signal, runId })`. Flows v4 builds the
+action's `unsafe` as `{ ...scope, ...ports, state }` and **rejects** the execution with
 `unsafe key "x" collides with a port` when the scope contains a port key.
+
+The 4th argument is new in http-trigger 2.1.0: `signal` aborts when the client disconnects before
+the response is written, and `runId` names the request (a generated UUID by default). Flows v4
+hands them to every action as `ctx.signal` / `ctx.runId` and checks the signal before each action:
+after a disconnect the remaining actions of the flow do not run and nothing is written to the
+response. Neither is added to `data` or `unsafe`. This starter does not use them: no action reads
+`ctx.signal` or `ctx.runId`, and the `runId`, `runIdHeader`, `exposeRunId` and `scopeRunContext`
+options of `HttpTrigger` are left unset.
 
 So: `new Flows({ ports })`, and `new HttpTrigger(flows, {}, { cors, staticPath })`. **The unsafe given
 to HttpTrigger MUST be `{}`.** The same goes for any `flows.execute(name, data, scope)` call in a
