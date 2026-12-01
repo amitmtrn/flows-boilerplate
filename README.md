@@ -214,7 +214,7 @@ by design.
 
 The server and the client depend on `@codeinkit/flows@4.0.0-alpha.1` and
 `@codeinkit/flows-hoa@0.2.0-alpha.1`, the client also on `@codeinkit/dom-trigger@0.2.0-alpha.0`,
-all pinned exactly (alpha releases). The server uses `@codeinkit/http-trigger@2.0.0`. Storybook
+all pinned exactly (alpha releases). The server uses `@codeinkit/http-trigger@2.1.0`. Storybook
 (`storybook`, `@storybook/react-vite`) is pinned exactly at `10.6.9`. Upgrade them on purpose:
 alpha versions may change.
 

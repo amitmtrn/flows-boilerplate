@@ -6,7 +6,7 @@ assistant. These rules are MANDATORY.** The single source of truth is
 quick reference. `CLAUDE.md` points here. Client rules are in [`../client/AGENTS.md`](../client/AGENTS.md).
 
 Stack: `@codeinkit/flows` `4.0.0-alpha.1` (ports), `@codeinkit/flows-hoa` `0.2.0-alpha.1`,
-`@codeinkit/http-trigger` `2.0.0`, zod, Mongoose, Firebase Admin, winston, Jest. The three
+`@codeinkit/http-trigger` `2.1.0`, zod, Mongoose, Firebase Admin, winston, Jest. The three
 `@codeinkit` versions are exact pins in `package.json`.
 
 ## Commands
