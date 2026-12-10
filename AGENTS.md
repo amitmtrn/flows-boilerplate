@@ -9,6 +9,7 @@ before writing code; the rules are MANDATORY.
 | `client/` | [client/AGENTS.md](./client/AGENTS.md) (quick reference) and [client/ARCHITECTURE.md](./client/ARCHITECTURE.md) (source of truth) |
 | a change that crosses both | [docs/recipes/](./docs/recipes/) (step-by-step) |
 | migrating an older project | [MIGRATING.md](./MIGRATING.md) |
+| Skuld comments in flows and actions | [docs/skuld-comments.md](./docs/skuld-comments.md) (DRAFT spec, not yet enforced) |
 
 Server in one paragraph: `src/` holds `flows/`, `actions/`, `lib/`, `infra/`, `triggers/`, `types/`
 and nothing else. Actions are sealed: they value-import only `@lib/*`. Side effects reach them as
