@@ -8,6 +8,7 @@ A monorepo starter for an action-oriented API server plus a React/Capacitor clie
 | [`client/`](./client) | React + Vite + TypeScript, UI flows on [`@codeinkit/dom-trigger`](https://www.npmjs.com/package/@codeinkit/dom-trigger), Tailwind + shadcn/ui (atomic design), design tokens, Storybook, Redux Toolkit, TanStack Query, react-i18next (en/he + RTL), Firebase auth, Capacitor |
 | [`scripts/`](./scripts) | Monorepo tooling: setup, dev, build, mobile sync, DB seed/migrate, contracts and events codegen |
 | [`docs/recipes/`](./docs/recipes) | Step-by-step recipes for the common changes |
+| [`docs/skuld-comments.md`](./docs/skuld-comments.md) | Skuld comments spec (DRAFT, not yet enforced) |
 
 It is a generic, unbranded starter. It ships one complete vertical slice — Google sign-in plus
 `Note` CRUD — so every convention is demonstrated by working code rather than described in prose.
